@@ -1,1 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VendorCredit AI — Automated Supplier Credit Recovery</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://cloudflare.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 py-4 px-6 flex justify-between items-center max-w-6xl mx-auto">
+    <div class="font-bold text-xl tracking-tight text-emerald-400">VendorCredit<span class="text-white">AI</span></div>
+    <div class="text-xs bg-slate-800 text-emerald-300 px-3 py-1 rounded-full border border-emerald-500/30">
+      100% Client-Side Local Scan • Zero Data Uploaded
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main class="max-w-4xl mx-auto px-6 py-12 text-center">
+    <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight mb-4">
+      Find <span class="text-emerald-400">$10,000+</span> in Unclaimed Supplier Credits in 10 Seconds
+    </h1>
+    <p class="text-slate-400 text-base md:text-lg max-w-2xl mx-auto mb-8">
+      Upload your Accounts Payable CSV ledger. Our engine scans locally inside your browser for duplicate payments, unapplied credit memos, and billing overcharges—without your data ever leaving your device.
+    </p>
+
+    <!-- Upload Box -->
+    <div class="bg-slate-900 border-2 border-dashed border-slate-700 hover:border-emerald-500 transition rounded-2xl p-8 mb-6">
+      <input type="file" id="csvFile" accept=".csv" class="hidden" />
+      <label for="csvFile" class="cursor-pointer flex flex-col items-center">
+        <span class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-6 py-3 rounded-xl text-base transition mb-3">
+          Select Accounts Payable CSV File
+        </span>
+        <span class="text-xs text-slate-400">Required columns: Vendor, Invoice, Amount, Type (or Status)</span>
+      </label>
+      <div class="mt-4 pt-4 border-t border-slate-800">
+        <button onclick="runDemoData()" class="text-xs text-emerald-400 underline hover:text-emerald-300">
+          No CSV handy? Click here to test with a Sample Distributor Ledger
+        </button>
+      </div>
+    </div>
+
+    <!-- Results Section (Hidden until scan runs) -->
+    <div id="resultsSection" class="hidden text-left mt-10">
+      <div class="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-6 mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div>
+          <p class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Recoverable Credits Detected</p>
+          <h2 id="totalFound" class="text-4xl font-extrabold text-white mt-1">$0.00</h2>
+          <p id="issueCount" class="text-sm text-slate-300 mt-1">Across 0 flagged vendor discrepancies</p>
+        </div>
+        <a href="#pricing" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm transition text-center">
+          Unlock Full Report & Start Recovery →
+        </a>
+      </div>
+
+      <!-- Masked Findings Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden mb-12">
+        <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
+          <h3 class="font-semibold text-sm">Audit Preview (Vendor Identities Masked Until Unlocked)</h3>
+          <span class="text-xs text-amber-400">🔒 Locked Preview</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-800/60 text-slate-400 text-xs uppercase">
+              <tr>
+                <th class="px-6 py-3">Supplier Name</th>
+                <th class="px-6 py-3">Invoice / Ref #</th>
+                <th class="px-6 py-3">Discrepancy Type</th>
+                <th class="px-6 py-3 text-right">Recoverable Amount</th>
+              </tr>
+            </thead>
+            <tbody id="findingsTable" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pricing Paywall -->
+      <div id="pricing" class="pt-4">
+        <h3 class="text-2xl font-bold text-center mb-2">Choose Your Recovery Plan</h3>
+        <p class="text-slate-400 text-sm text-center mb-8">Unlock the full unredacted report + our AI agent contacts your suppliers to recover your funds.</p>
+
+        <div class="grid md:grid-cols-2 gap-6">
+          <!-- Monthly Plan -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
+            <div>
+              <div class="text-sm font-semibold text-slate-400">Monthly Plan</div>
+              <div class="text-3xl font-extrabold mt-2">$850 <span class="text-sm font-normal text-slate-400">/ month</span></div>
+              <div class="text-emerald-400 text-sm font-semibold mt-1">+ 10% of recovered credits</div>
+              <ul class="text-sm text-slate-300 space-y-2 mt-6 mb-8">
+                <li>✓ Full unmasked supplier & invoice audit report</li>
+                <li>✓ Unlimited monthly CSV ledger scans</li>
+                <li>✓ Automated AI supplier claim emails (HITL verified)</li>
+                <li>✓ Cancel anytime</li>
+              </ul>
+            </div>
+            <a href="YOUR_WISE_MONTHLY_LINK" target="_blank" class="block w-full text-center bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 rounded-xl transition">
+              Start Monthly ($850)
+            </a>
+          </div>
+
+          <!-- Annual Plan -->
+          <div class="bg-slate-900 border-2 border-emerald-500 rounded-2xl p-6 flex flex-col justify-between relative">
+            <span class="absolute -top-3 right-6 bg-emerald-500 text-slate-950 text-xs font-extrabold px-3 py-1 rounded-full">
+              SAVE $1,700 + LOWER FEE
+            </span>
+            <div>
+              <div class="text-sm font-semibold text-emerald-400">Annual Plan (2 Months Free)</div>
+              <div class="text-3xl font-extrabold mt-2">$8,500 <span class="text-sm font-normal text-slate-400">/ year</span></div>
+              <div class="text-emerald-400 text-sm font-semibold mt-1">+ 7.5% of recovered credits (Save 2.5%)</div>
+              <ul class="text-sm text-slate-300 space-y-2 mt-6 mb-8">
+                <li>✓ Everything in Monthly (equivalent to $708/mo)</li>
+                <li>✓ Reduced 7.5% recovery success fee</li>
+                <li>✓ Priority AI vendor follow-up & dispute drafting</li>
+                <li>✓ Covered 100% if first audit exceeds $8,500</li>
+              </ul>
+            </div>
+            <a href="YOUR_WISE_ANNUAL_LINK" target="_blank" class="block w-full text-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-xl transition">
+              Start Annual ($8,500/yr)
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('csvFile').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          analyzeRows(results.data);
+        }
+      });
+    });
+
+    function runDemoData() {
+      const sample = [
+        { Vendor: "Sysco Caribbean Foods", Invoice: "INV-88412", Amount: "4250.00", Type: "Paid" },
+        { Vendor: "Sysco Caribbean Foods", Invoice: "INV-88412", Amount: "4250.00", Type: "Duplicate Payment" },
+        { Vendor: "Tropical Hardware Supply", Invoice: "CM-9012", Amount: "-3180.50", Type: "Unapplied Credit Memo" },
+        { Vendor: "Miami Logistics Freight", Invoice: "INV-44109", Amount: "6849.50", Type: "Overcharge Rebate" }
+      ];
+      analyzeRows(sample);
+    }
+
+    function maskVendor(name) {
+      if (!name) return "██████ Supply Co.";
+      return name.substring(0, 2) + "██████ " + (name.split(" ").pop() || "Corp");
+    }
+
+    function analyzeRows(rows) {
+      const seenInvoices = new Set();
+      const findings = [];
+      let total = 0;
+
+      rows.forEach(row => {
+        const vendor = row.Vendor || row.vendor || row.Supplier || "Unknown Vendor";
+        const inv = row.Invoice || row.invoice || row["Invoice #"] || "N/A";
+        const rawAmt = parseFloat(String(row.Amount || row.amount || "0").replace(/[^0-9.-]+/g, ""));
+        const type = String(row.Type || row.Status || "").toLowerCase();
+
+        if (isNaN(rawAmt) || rawAmt === 0) return;
+
+        if (rawAmt < 0 || type.includes("credit")) {
+          const val = Math.abs(rawAmt);
+          findings.push({ vendor, inv, reason: "Unapplied Vendor Credit Memo", amount: val });
+          total += val;
+        } else if (inv !== "N/A" && seenInvoices.has(vendor + "_" + inv)) {
+          findings.push({ vendor, inv, reason: "Duplicate Invoice Payment", amount: rawAmt });
+          total += rawAmt;
+        } else if (type.includes("duplicate") || type.includes("overcharge") || type.includes("rebate")) {
+          findings.push({ vendor, inv, reason: "Billing Overcharge / Missed Rebate", amount: rawAmt });
+          total += rawAmt;
+        }
+
+        if (inv !== "N/A") seenInvoices.add(vendor + "_" + inv);
+      });
+
+      renderFindings(findings, total);
+    }
+
+    function renderFindings(findings, total) {
+      const table = document.getElementById('findingsTable');
+      table.innerHTML = "";
+
+      if (findings.length === 0) {
+        table.innerHTML = `<tr><td colspan="4" class="px-6 py-4 text-slate-400">No obvious duplicates or negative credits found in this CSV. Upload a full 12-month AP export for deeper analysis.</td></tr>`;
+      } else {
+        findings.forEach(f => {
+          table.innerHTML += `
+            <tr>
+              <td class="px-6 py-4 font-mono text-slate-300">${maskVendor(f.vendor)}</td>
 
