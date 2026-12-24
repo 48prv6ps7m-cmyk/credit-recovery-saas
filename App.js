@@ -1,0 +1,229 @@
+const MAKE_DRAFT_WEBHOOK = "PASTE_WEBHOOK_1";
+const MAKE_APPROVE_WEBHOOK = "PASTE_WEBHOOK_2";
+const ADMIN_SECRET = "JaCredit2026!";
+
+const PDF_LIB_URL = ["https:/", "https://cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.min.js"].join("/");
+const PDF_WORKER_URL = ["https:/", "https://cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.worker.min.js"].join("/");
+
+// Load PDF.js safely without URL truncation
+const pdfScript = document.createElement("script");
+pdfScript.src = PDF_LIB_URL;
+pdfScript.onload = () => {
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL;
+  }
+};
+document.head.appendChild(pdfScript);
+
+function switchTab(tabId, btn) {
+  document.getElementById("clientTab").classList.add("hidden");
+  document.getElementById("adminTab").classList.add("hidden");
+  document.getElementById(tabId).classList.remove("hidden");
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+function saveClientProfile() {
+  localStorage.setItem("vc_company", document.getElementById("clientCompany").value);
+  localStorage.setItem("vc_alias", document.getElementById("clientAlias").value);
+  alert("Workspace saved!");
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("clientCompany").value = localStorage.getItem("vc_company") || "";
+  document.getElementById("clientAlias").value = localStorage.getItem("vc_alias") || "";
+  renderQueue();
+
+  document.getElementById("auditFiles").addEventListener("change", async function (e) {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    let findings = [];
+    for (const file of files) {
+      if (file.name.toLowerCase().endsWith(".csv")) {
+        findings = findings.concat(auditCSV(await file.text()));
+      } else if (file.name.toLowerCase().endsWith(".pdf")) {
+        findings = findings.concat(await auditPDF(file));
+      }
+    }
+    displayFindings(findings);
+  });
+});
+
+function auditCSV(text) {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, "").toLowerCase());
+  const seen = new Set();
+  const found = [];
+
+  lines.slice(1).forEach((line) => {
+    const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+    const row = {};
+    headers.forEach((h, i) => (row[h] = cols[i] || ""));
+
+    const vendor = row.vendor || row.supplier || "Unknown Supplier";
+    const inv = row.invoice || row["invoice #"] || row.ref || "N/A";
+    const amt = parseFloat(String(row.amount || row.total || "0").replace(/[^0-9.-]+/g, ""));
+    const status = String(row.type || row.status || "").toLowerCase();
+
+    if (isNaN(amt) || amt === 0) return;
+    if (amt < 0 || status.includes("credit")) {
+      found.push({ vendor, inv, reason: "Unapplied Credit Memo", amount: Math.abs(amt) });
+    } else if (inv !== "N/A" && seen.has(vendor + "_" + inv)) {
+      found.push({ vendor, inv, reason: "Duplicate Invoice Payment", amount: amt });
+    } else if (status.includes("overcharge") || status.includes("duplicate")) {
+      found.push({ vendor, inv, reason: "Billing Overcharge", amount: amt });
+    }
+    if (inv !== "N/A") seen.add(vendor + "_" + inv);
+  });
+  return found;
+}
+
+async function auditPDF(file) {
+  if (!window.pdfjsLib) {
+    alert("PDF engine still loading, please select the PDF again in 2 seconds.");
+    return [];
+  }
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  let fullText = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    fullText += content.items.map((it) => it.str).join(" ") + "\n";
+  }
+
+  const found = [];
+  const invMatch = fullText.match(/(?:Invoice|Credit\s*Memo|Ref)[#:\s]*([A-Z0-9-]{4,15})/i);
+  const inv = invMatch ? invMatch[1] : file.name.replace(".pdf", "");
+  const amounts = [...fullText.matchAll(/\$\s?([0-9,]+\.[0-9]{2})/g)].map((m) => parseFloat(m[1].replace(/,/g, "")));
+
+  if (/credit\s*memo|credit\s*balance|overpayment/i.test(fullText) && amounts.length) {
+    found.push({
+      vendor: file.name.split("_")[0] || "PDF Supplier",
+      inv,
+      reason: "PDF Credit Memo / Overpayment",
+      amount: Math.max(...amounts),
+    });
+  }
+  return found;
+}
+
+function displayFindings(findings) {
+  const body = document.getElementById("auditResultsBody");
+  body.innerHTML = "";
+  let total = 0;
+
+  if (!findings.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 5;
+    td.innerText = "No duplicate invoices or unapplied credits detected in these files.";
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+
+  findings.forEach((f) => {
+    total += f.amount;
+    const tr = document.createElement("tr");
+    [f.vendor, f.inv, f.reason, "$" + f.amount.toFixed(2)].forEach((val) => {
+      const td = document.createElement("td");
+      td.innerText = val;
+      tr.appendChild(td);
+    });
+    const tdAct = document.createElement("td");
+    const btn = document.createElement("button");
+    btn.className = "btn btn-sm";
+    btn.innerText = "Queue Claim";
+    btn.onclick = () => queueClaimToMake(f);
+    tdAct.appendChild(btn);
+    tr.appendChild(tdAct);
+    body.appendChild(tr);
+  });
+
+  document.getElementById("totalRecoverable").innerText =
+    "$" + total.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " Recoverable Found (" + findings.length + " items)";
+  document.getElementById("scanSummary").classList.remove("hidden");
+}
+
+async function queueClaimToMake(f) {
+  const company = document.getElementById("clientCompany").value || "Client Company";
+  const taskId = String(Math.floor(100 + Math.random() * 900));
+  const payload = {
+    task_id: taskId,
+    company,
+    vendor: f.vendor,
+    vendor_email: prompt("Enter " + f.vendor + "'s Accounts Receivable email:", "ar@supplier.com") || "",
+    invoice: f.inv,
+    amount: f.amount.toFixed(2),
+    reason: f.reason,
+  };
+
+  const q = JSON.parse(localStorage.getItem("vc_queue") || "[]");
+  q.push({ ...payload, status: "PENDING" });
+  localStorage.setItem("vc_queue", JSON.stringify(q));
+  renderQueue();
+
+  if (MAKE_DRAFT_WEBHOOK.startsWith("http")) {
+    await fetch(MAKE_DRAFT_WEBHOOK, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+  alert("Claim #" + taskId + " queued & sent to Make AI Agent for HITL approval!");
+}
+
+function unlockAdmin() {
+  if (document.getElementById("adminPassInput").value !== ADMIN_SECRET) {
+    return alert("Wrong password");
+  }
+  document.getElementById("adminLock").classList.add("hidden");
+  document.getElementById("adminDashboard").classList.remove("hidden");
+  renderQueue();
+}
+
+async function triggerMakeDraft() {
+  await queueClaimToMake({
+    vendor: document.getElementById("mVendor").value,
+    inv: document.getElementById("mInvoice").value,
+    amount: parseFloat(document.getElementById("mAmount").value || "0"),
+    reason: document.getElementById("mReason").value,
+  });
+}
+
+function renderQueue() {
+  const list = document.getElementById("localQueueList");
+  const q = JSON.parse(localStorage.getItem("vc_queue") || "[]");
+  if (!q.length) return;
+  list.innerHTML = "";
+
+  q.forEach((item, idx) => {
+    const div = document.createElement("div");
+    div.style.cssText = "border-top:1px solid #1e293b; padding:12px 0; display:flex; justify-content:space-between; align-items:center; gap:10px;";
+    const info = document.createElement("div");
+    info.innerText = "HITL #" + item.task_id + ": " + item.company + " -> " + item.vendor + " ($" + item.amount + " | " + item.reason + ") [" + item.status + "]";
+    div.appendChild(info);
+
+    if (item.status === "PENDING") {
+      const b = document.createElement("button");
+      b.className = "btn btn-sm";
+      b.innerText = "Approve & Send";
+      b.onclick = async () => {
+        if (MAKE_APPROVE_WEBHOOK.startsWith("http")) {
+          await fetch(MAKE_APPROVE_WEBHOOK, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ task_id: item.task_id }),
+          });
+        }
+        q[idx].status = "SENT";
+        localStorage.setItem("vc_queue", JSON.stringify(q));
+        renderQueue();
+        alert("HITL #" + item.task_id + " approved & sent via Make!");
+      };
+      div.appendChild(b);
+    }
+    list.appendChild(div);
+  });
+}
