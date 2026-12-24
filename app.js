@@ -1,21 +1,37 @@
 
+   
+
 /* ==========================================================================
-   VendorCredit AI — app.js (Client Portal + Admin HITL Hub + Accounting)
+   VendorCredit AI — app.js (Exact match for index.html)
    ========================================================================== */
 
-// Keep your existing config constants or wire them via window / localStorage
-const APPS_SCRIPT_URL = window.APPS_SCRIPT_URL || "https://script.google.com/macros/s/AKfycbyayGZhkdveZEUzg5hb7xFBoiuhEqUC120JEc-h_RP5uqWJzzIfpglDPGhPLADnMUiDZQ/exec";
-const MAKE_CLAIM_WEBHOOK = window.MAKE_CLAIM_WEBHOOK || "https://hook.us2.make.com/qoqojdmiciq8762u5xok9336a43d2gmb";
-const MAKE_APPROVE_WEBHOOK = window.MAKE_APPROVE_WEBHOOK || "https://hook.us2.make.com/mnhr4cigd12npcjyo78x52vzzi82w6qw";
-const ADMIN_PASS_SHA256 = window.ADMIN_PASS_SHA256 || "cb9e7951154d107c44f4cb0ea8abff75281a117bb1d0637d9425938af46aa5ef";
+// >>> PASTE YOUR REAL VALUES HERE (keep them out of public screenshots) <<<
+const ADMIN_PASS_SHA256 = "cb9e7951154d107c44f4cb0ea8abff75281a117bb1d0637d9425938af46aa5ef";
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyayGZhkdveZEUzg5hb7xFBoiuhEqUC120JEc-h_RP5uqWJzzIfpglDPGhPLADnMUiDZQ/exec";       // Your Google Apps Script Web App /exec URL
+const MAKE_CLAIM_WEBHOOK = "https://hook.us2.make.com/qoqojdmiciq8762u5xok9336a43d2gmb";    // Optional Make draft/queue webhook
+const MAKE_APPROVE_WEBHOOK = "https://hook.us2.make.com/mnhr4cigd12npcjyo78x52vzzi82w6qw";  // Your Make Approve & Send (Brevo) webhook
 
 const STORAGE_KEYS = {
-  apiKey: "vendorcredit_api_key",
-  claimsCache: "vendorcredit_claims_cache_v1"
+  makeKey: "vc_make_api_key",
+  clientProfile: "vc_client_profile",
+  queue: "vc_local_queue"
 };
 
-let lastAuditItems = [];
-let claimsQueue = loadCachedClaims();
+let lastClientFindings = [];
+let localQueue = loadQueue();
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 /* --------------------------------------------------------------------------
    Accounting & Parsing Helpers
@@ -104,8 +120,14 @@ function formatAccountingSummary(items) {
     .join(" • ");
 }
 
+function formatMoney(amount, currency) {
+  const n = Math.abs(Number(amount) || 0);
+  const numStr = n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency && currency !== "USD" ? `${currency} ${numStr}` : `$${numStr}`;
+}
+
 /* --------------------------------------------------------------------------
-   CSV Parser & Audit Logic
+   CSV Parser & Audit Engine
    -------------------------------------------------------------------------- */
 
 function parseCSVRows(text) {
@@ -114,7 +136,10 @@ function parseCSVRows(text) {
   let cell = "";
   let inQuotes = false;
 
-  const normalized = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const normalized = String(text || "")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
 
   for (let i = 0; i < normalized.length; i++) {
     const ch = normalized[i];
@@ -158,7 +183,7 @@ function auditCSV(csvText) {
   const amtIdx = header.findIndex((h) => h.includes("amount") || h.includes("total") || h.includes("amt"));
   const typeIdx = header.findIndex((h) => h.includes("type") || h.includes("status") || h.includes("reason"));
 
-  const seenExact = new Map(); // key -> { amount, rowIndex }
+  const seenExact = new Map();
   const items = [];
 
   for (let i = 1; i < rows.length; i++) {
@@ -169,36 +194,33 @@ function auditCSV(csvText) {
     const status = String(cols[typeIdx >= 0 ? typeIdx : 3] || "").toLowerCase().trim();
 
     const parsed = parseMoneyValue(rawAmount);
-    const amt = parsed.amount;
-    const currency = parsed.currency;
     const key = `${vendor.toLowerCase()}_${invoice.toLowerCase()}`;
 
     let reason = "";
     let diff = 0;
 
-    if (amt < 0 || status.includes("credit")) {
+    if (parsed.amount < 0 || status.includes("credit")) {
       reason = "Unapplied Credit Memo";
     } else if (invoice !== "N/A" && seenExact.has(key)) {
       const prev = seenExact.get(key);
-      diff = Math.abs(Math.abs(amt) - Math.abs(prev.amount));
+      diff = Math.abs(Math.abs(parsed.amount) - Math.abs(prev.amount));
       reason = "Duplicate Invoice Payment";
     } else if (status.includes("overcharge") || status.includes("duplicate")) {
       reason = "Billing Overcharge";
     }
 
     if (invoice !== "N/A" && !seenExact.has(key)) {
-      seenExact.set(key, { amount: amt, rowIndex: i });
+      seenExact.set(key, { amount: parsed.amount });
     }
 
     if (reason) {
       items.push({
         vendor,
         invoice,
-        amount: amt,
-        currency,
+        amount: Math.abs(parsed.amount),
+        currency: parsed.currency,
         reason,
-        diff,
-        vendorEmail: ""
+        diff
       });
     }
   }
@@ -207,66 +229,170 @@ function auditCSV(csvText) {
 }
 
 /* --------------------------------------------------------------------------
-   UI Rendering (#scanSummary + Audit Table)
+   Tab 1: Public Landing Page Scanner & Demo Data
    -------------------------------------------------------------------------- */
 
-function renderAuditResults(items) {
-  lastAuditItems = Array.isArray(items) ? items : [];
+function maskVendor(name) {
+  const s = String(name || "Vendor").trim();
+  if (s.length <= 2) return s[0] + "***";
+  return s.slice(0, 2) + "••••" + s.slice(-1);
+}
 
-  const summaryEl = document.getElementById("scanSummary");
-  const totalEl = document.getElementById("totalRecoverable");
-  const tbody = document.getElementById("auditResultsBody");
+function renderLandingResults(items) {
+  const section = $("resultsSection");
+  const totalEl = $("totalFound");
+  const countEl = $("issueCount");
+  const tbody = $("findingsTable");
 
-  const summaryByCur = summarizeAuditItems(lastAuditItems);
-  const currencies = Object.keys(summaryByCur);
-  const primaryNet = currencies.length > 0 ? summaryByCur[currencies[0]].netRecoverable : 0;
+  if (section) section.classList.remove("hidden");
+
+  const summary = summarizeAuditItems(items);
+  const currencies = Object.keys(summary);
+  const primaryGross = currencies.length ? summary[currencies[0]].grossFlagged : 0;
 
   if (totalEl) {
-    totalEl.textContent = `$${primaryNet.toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    })}`;
+    totalEl.textContent = formatMoney(primaryGross, currencies[0] || "USD");
   }
-
-  if (summaryEl) {
-    const count = lastAuditItems.length;
-    const breakdownText = formatAccountingSummary(lastAuditItems);
-    summaryEl.innerHTML = `
-      <strong>Recoverable Found (${count} ${count === 1 ? "item" : "items"})</strong>
-      <div class="accounting-breakdown">${escapeHtml(breakdownText)}</div>
-    `;
+  if (countEl) {
+    countEl.textContent = `Across ${items.length} flagged vendor ${items.length === 1 ? "discrepancy" : "discrepancies"} • ${formatAccountingSummary(items)}`;
   }
-
   if (tbody) {
-    if (lastAuditItems.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4">No duplicate invoices or unapplied credits detected.</td></tr>`;
+    if (!items.length) {
+      tbody.innerHTML = `<tr><td colspan="4">No discrepancies detected in this ledger.</td></tr>`;
       return;
     }
-
-    tbody.innerHTML = lastAuditItems
-      .map((item, idx) => {
-        const formattedAmt = `${item.currency === "USD" ? "$" : `${item.currency} `}${Math.abs(
-          Number(item.amount) || 0
-        ).toFixed(2)}`;
-        return `
-          <tr>
-            <td>${escapeHtml(item.vendor)}</td>
-            <td>${escapeHtml(item.invoice)}</td>
-            <td>${escapeHtml(item.reason)}</td>
-            <td style="white-space:nowrap;">${escapeHtml(formattedAmt)}</td>
-          </tr>
-        `;
-      })
+    tbody.innerHTML = items
+      .map(
+        (item) => `
+        <tr>
+          <td>${escapeHtml(maskVendor(item.vendor))}</td>
+          <td>${escapeHtml(item.invoice)}</td>
+          <td>${escapeHtml(item.reason)}</td>
+          <td class="amt-col" style="white-space:nowrap;">${escapeHtml(formatMoney(item.amount, item.currency))}</td>
+        </tr>`
+      )
       .join("");
   }
 }
 
+function runDemoData() {
+  const demo = [
+    { vendor: "Caribbean Cold Storage, Ltd.", invoice: "INV-3001", amount: 4250.0, currency: "USD", reason: "Duplicate Invoice Payment", diff: 0 },
+    { vendor: "Island Paper Goods", invoice: "CM-3002", amount: 1120.75, currency: "USD", reason: "Unapplied Credit Memo", diff: 0 },
+    { vendor: "Sysco Caribbean Foods", invoice: "INV-2001", amount: 500.0, currency: "USD", reason: "Duplicate Invoice Payment", diff: 0 },
+    { vendor: "Tropical Hardware Supply", invoice: "CM-2002", amount: 250.0, currency: "USD", reason: "Unapplied Credit Memo", diff: 0 },
+    { vendor: "Miami Logistics Freight", invoice: "INV-2003", amount: 300.0, currency: "USD", reason: "Billing Overcharge", diff: 0 }
+  ];
+  renderLandingResults(demo);
+}
+
 /* --------------------------------------------------------------------------
-   Backend API & Queue Helpers (Safari CORS-safe text/plain)
+   Tab 2: Client Portal Profile & CSV Audit
+   -------------------------------------------------------------------------- */
+
+function saveClientProfile() {
+  const company = ($("clientCompany")?.value || "").trim();
+  const alias = ($("clientAlias")?.value || "").trim();
+  localStorage.setItem(STORAGE_KEYS.clientProfile, JSON.stringify({ company, alias }));
+  const status = $("profileStatus");
+  if (status) status.textContent = "Workspace profile saved on this device.";
+}
+
+function loadClientProfile() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.clientProfile);
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if ($("clientCompany") && p.company) $("clientCompany").value = p.company;
+    if ($("clientAlias") && p.alias) $("clientAlias").value = p.alias;
+  } catch {
+    // ignore
+  }
+}
+
+function renderClientAuditResults(items) {
+  lastClientFindings = items || [];
+  const summaryBox = $("scanSummary");
+  const totalEl = $("totalRecoverable");
+  const tbody = $("auditResultsBody");
+
+  if (summaryBox) summaryBox.classList.remove("hidden");
+
+  const summary = summarizeAuditItems(lastClientFindings);
+  const currencies = Object.keys(summary);
+  const primaryGross = currencies.length ? summary[currencies[0]].grossFlagged : 0;
+
+  if (totalEl) {
+    totalEl.textContent = `${formatMoney(primaryGross, currencies[0] || "USD")} Recoverable Found (${lastClientFindings.length} ${lastClientFindings.length === 1 ? "item" : "items"})`;
+  }
+
+  let breakdownEl = $("accountingBreakdown");
+  if (!breakdownEl && totalEl && totalEl.parentNode) {
+    breakdownEl = document.createElement("div");
+    breakdownEl.id = "accountingBreakdown";
+    breakdownEl.style.fontSize = "12px";
+    breakdownEl.style.color = "#cbd5e1";
+    breakdownEl.style.marginTop = "4px";
+    breakdownEl.style.marginBottom = "10px";
+    totalEl.insertAdjacentElement("afterend", breakdownEl);
+  }
+  if (breakdownEl) {
+    breakdownEl.textContent = formatAccountingSummary(lastClientFindings);
+  }
+
+  if (tbody) {
+    if (!lastClientFindings.length) {
+      tbody.innerHTML = `<tr><td colspan="5">No duplicate invoices or unapplied credits detected.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = lastClientFindings
+      .map(
+        (item, idx) => `
+        <tr>
+          <td>${escapeHtml(item.vendor)}</td>
+          <td>${escapeHtml(item.invoice)}</td>
+          <td>${escapeHtml(item.reason)}</td>
+          <td style="white-space:nowrap;">${escapeHtml(formatMoney(item.amount, item.currency))}</td>
+          <td><button type="button" class="btn btn-sm" onclick="queueClientFinding(${idx})">Queue Claim</button></td>
+        </tr>`
+      )
+      .join("");
+  }
+}
+
+async function queueClientFinding(idx) {
+  const item = lastClientFindings[idx];
+  const statusEl = $("clientQueueStatus");
+  if (!item) return;
+
+  const vendorEmail = ($("defaultVendorEmail")?.value || "").trim();
+  const company = ($("clientCompany")?.value || "Client Company").trim();
+
+  if (statusEl) statusEl.textContent = `Queueing claim for ${item.invoice}...`;
+
+  try {
+    const saved = await addClaimToSheet({
+      company,
+      vendor: item.vendor,
+      vendor_email: vendorEmail,
+      invoice: item.invoice,
+      amount: item.amount,
+      currency: item.currency || "USD",
+      reason: item.reason
+    });
+    if (statusEl) statusEl.textContent = `Claim #${saved.task_id} sent to Make! (Sheet saved)`;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Queue error: ${err.message}`;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Backend API (Safari CORS-safe text/plain) & Queue
    -------------------------------------------------------------------------- */
 
 async function postJsonTextPlain(url, payload) {
-  if (!url) throw new Error("Missing webhook/script URL.");
+  if (!url) throw new Error("Webhook/Apps Script URL not set in app.js.");
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -280,19 +406,30 @@ async function postJsonTextPlain(url, payload) {
   }
 }
 
-function getApiKey() {
-  const input = document.getElementById("adminApiKeyInput");
-  const fromInput = input && input.value ? input.value.trim() : "";
-  if (fromInput) {
-    localStorage.setItem(STORAGE_KEYS.apiKey, fromInput);
-    return fromInput;
-  }
-  return (localStorage.getItem(STORAGE_KEYS.apiKey) || "").trim();
+function getStoredMakeKey() {
+  return (localStorage.getItem(STORAGE_KEYS.makeKey) || "").trim();
 }
 
-function loadCachedClaims() {
+function saveMakeKeyFromInput() {
+  const val = ($("makeKeyInput")?.value || "").trim();
+  const status = $("keyStatus");
+  if (!val) {
+    if (status) status.textContent = "Please paste a key first.";
+    return;
+  }
+  localStorage.setItem(STORAGE_KEYS.makeKey, val);
+  if (status) status.textContent = "API key saved on this iPhone.";
+}
+
+function clearStoredMakeKey() {
+  localStorage.removeItem(STORAGE_KEYS.makeKey);
+  if ($("makeKeyInput")) $("makeKeyInput").value = "";
+  if ($("keyStatus")) $("keyStatus").textContent = "Stored API key cleared.";
+}
+
+function loadQueue() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.claimsCache);
+    const raw = localStorage.getItem(STORAGE_KEYS.queue);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -300,100 +437,107 @@ function loadCachedClaims() {
   }
 }
 
-function saveCachedClaims() {
+function saveQueue() {
   try {
-    localStorage.setItem(STORAGE_KEYS.claimsCache, JSON.stringify(claimsQueue));
+    localStorage.setItem(STORAGE_KEYS.queue, JSON.stringify(localQueue));
   } catch {
-    // Ignore storage quota errors on mobile Safari
+    // ignore
   }
 }
 
 async function addClaimToSheet(claim) {
-  const apiKey = getApiKey();
-  const payload = {
-    action: "add_claim",
-    api_key: apiKey,
-    claim
-  };
-
+  const apiKey = getStoredMakeKey();
   const targetUrl = APPS_SCRIPT_URL || MAKE_CLAIM_WEBHOOK;
-  const result = await postJsonTextPlain(targetUrl, payload);
+  let taskId = Math.floor(100 + Math.random() * 899);
 
-  const taskId = result.task_id || result.id || Math.floor(100 + Math.random() * 899);
+  if (targetUrl) {
+    const res = await postJsonTextPlain(targetUrl, {
+      action: "add_claim",
+      api_key: apiKey,
+      ...claim
+    });
+    if (res && (res.task_id || res.id)) {
+      taskId = res.task_id || res.id;
+    }
+  }
+
   const record = {
     task_id: String(taskId),
-    vendor: claim.vendor,
-    invoice: claim.invoice,
-    amount: claim.amount,
-    currency: claim.currency || "USD",
-    reason: claim.reason,
+    company: claim.company || "",
+    vendor: claim.vendor || "",
     vendor_email: claim.vendor_email || "",
+    invoice: claim.invoice || "",
+    amount: Number(claim.amount || 0),
+    currency: claim.currency || "USD",
+    reason: claim.reason || "",
     status: "PENDING",
     created_at: new Date().toISOString()
   };
 
-  claimsQueue.unshift(record);
-  saveCachedClaims();
-  renderClaimsQueue();
+  localQueue.unshift(record);
+  saveQueue();
+  renderLocalQueue();
   return record;
 }
 
 async function approveClaimInSheet(taskId) {
-  const apiKey = getApiKey();
-  const claim = claimsQueue.find((c) => String(c.task_id) === String(taskId));
+  const statusEl = $("queueActionStatus");
+  const claim = localQueue.find((c) => String(c.task_id) === String(taskId));
   if (!claim) return;
 
-  const payload = {
-    action: "approve_claim",
-    api_key: apiKey,
-    task_id: claim.task_id,
-    vendor: claim.vendor,
-    invoice: claim.invoice,
-    amount: claim.amount,
-    currency: claim.currency || "USD",
-    reason: claim.reason,
-    vendor_email: claim.vendor_email || ""
-  };
+  if (statusEl) statusEl.textContent = `Sending claim #${taskId}...`;
 
-  const targetUrl = MAKE_APPROVE_WEBHOOK || APPS_SCRIPT_URL;
-  await postJsonTextPlain(targetUrl, payload);
-
-  claim.status = "SENT";
-  claim.approved_at = new Date().toISOString();
-  saveCachedClaims();
-  renderClaimsQueue();
+  try {
+    const apiKey = getStoredMakeKey();
+    const targetUrl = MAKE_APPROVE_WEBHOOK || APPS_SCRIPT_URL;
+    if (targetUrl) {
+      await postJsonTextPlain(targetUrl, {
+        action: "approve_claim",
+        api_key: apiKey,
+        ...claim
+      });
+    }
+    claim.status = "SENT";
+    claim.approved_at = new Date().toISOString();
+    saveQueue();
+    renderLocalQueue();
+    if (statusEl) statusEl.textContent = `Claim #${taskId} approved and sent.`;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Send error: ${err.message}`;
+  }
 }
 
-function renderClaimsQueue() {
-  const container = document.getElementById("claimsQueueList");
-  if (!container) return;
+function renderLocalQueue() {
+  const list = $("localQueueList");
+  if (!list) return;
 
-  if (claimsQueue.length === 0) {
-    container.innerHTML = `<p>No claims in queue yet.</p>`;
+  if (!localQueue.length) {
+    list.innerHTML = "No claims queued in this browser session yet.";
     return;
   }
 
-  container.innerHTML = claimsQueue
+  list.innerHTML = localQueue
     .map(
       (c) => `
-      <div class="claim-row" data-task-id="${escapeHtml(c.task_id)}">
+      <div style="border-top:1px solid #1e293b; padding:12px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <div>
           <strong>#${escapeHtml(c.task_id)}</strong> — ${escapeHtml(c.vendor)} (${escapeHtml(c.invoice)})
-          <div>${escapeHtml(c.currency || "USD")} ${Number(c.amount || 0).toFixed(2)} • ${escapeHtml(c.status)}</div>
+          <div style="font-size:12px; color:#94a3b8;">
+            ${escapeHtml(formatMoney(c.amount, c.currency))} • ${escapeHtml(c.vendor_email || "No AR email")} • ${escapeHtml(c.status)}
+          </div>
         </div>
         ${
           c.status !== "SENT"
-            ? `<button type="button" onclick="approveClaimInSheet('${escapeHtml(c.task_id)}')">Approve & Send</button>`
-            : `<span>Sent</span>`
+            ? `<button type="button" class="btn btn-sm" onclick="approveClaimInSheet('${escapeHtml(c.task_id)}')">Approve &amp; Send</button>`
+            : `<span style="font-size:12px; color:#34d399; font-weight:700;">SENT</span>`
         }
-      </div>
-    `
+      </div>`
     )
     .join("");
 }
 
 /* --------------------------------------------------------------------------
-   Admin Auth (SHA-256) & File Listeners
+   Tab 3: Admin HITL Hub (SHA-256 Unlock + Manual Trigger)
    -------------------------------------------------------------------------- */
 
 async function sha256Hex(value) {
@@ -404,76 +548,93 @@ async function sha256Hex(value) {
     .join("");
 }
 
-async function unlockAdminHub() {
-  const passInput = document.getElementById("adminPassInput");
-  const hubPanel = document.getElementById("adminHubPanel");
-  const statusEl = document.getElementById("adminAuthStatus");
-  const candidate = passInput ? passInput.value : "";
+async function unlockAdmin() {
+  const pass = $("adminPassInput")?.value || "";
+  const statusEl = $("adminStatus");
+  const lockBox = $("adminLock");
+  const dash = $("adminDashboard");
 
-  if (!ADMIN_PASS_SHA256) {
-    if (statusEl) statusEl.textContent = "ADMIN_PASS_SHA256 is not configured.";
+  if (!ADMIN_PASS_SHA256 || ADMIN_PASS_SHA256.includes("PASTE_YOUR")) {
+    if (statusEl) statusEl.textContent = "Set ADMIN_PASS_SHA256 at the top of app.js first.";
     return;
   }
 
-  const hash = await sha256Hex(candidate);
+  const hash = await sha256Hex(pass);
   if (hash === ADMIN_PASS_SHA256.toLowerCase()) {
-    if (hubPanel) hubPanel.style.display = "block";
-    if (statusEl) statusEl.textContent = "Unlocked.";
+    if (lockBox) lockBox.classList.add("hidden");
+    if (dash) dash.classList.remove("hidden");
+    if (statusEl) statusEl.textContent = "";
+    renderLocalQueue();
   } else {
     if (statusEl) statusEl.textContent = "Invalid passphrase.";
   }
 }
 
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+async function triggerMakeDraft() {
+  const statusEl = $("manualStatus");
+  const company = ($("mCompany")?.value || "").trim();
+  const vendor = ($("mVendor")?.value || "").trim();
+  const vendorEmail = ($("mVendorEmail")?.value || "").trim();
+  const invoice = ($("mInvoice")?.value || "").trim();
+  const amount = parseFloat($("mAmount")?.value || "0") || 0;
+  const reason = ($("mReason")?.value || "").trim();
+
+  if (!vendor || !invoice) {
+    if (statusEl) statusEl.textContent = "Enter at least Supplier Name and Invoice #.";
+    return;
+  }
+
+  if (statusEl) statusEl.textContent = "Queueing claim...";
+  try {
+    const saved = await addClaimToSheet({
+      company,
+      vendor,
+      vendor_email: vendorEmail,
+      invoice,
+      amount,
+      currency: "USD",
+      reason
+    });
+    if (statusEl) statusEl.textContent = `Claim #${saved.task_id} queued!`;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+  }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  const savedKey = localStorage.getItem(STORAGE_KEYS.apiKey);
-  const keyInput = document.getElementById("adminApiKeyInput");
-  if (keyInput && savedKey) keyInput.value = savedKey;
+/* --------------------------------------------------------------------------
+   Wire File Listeners on Page Load
+   -------------------------------------------------------------------------- */
 
-  const fileInput = document.getElementById("auditFiles");
-  if (fileInput) {
-    fileInput.addEventListener("change", async (e) => {
+document.addEventListener("DOMContentLoaded", () => {
+  loadClientProfile();
+
+  const savedKey = getStoredMakeKey();
+  if ($("makeKeyInput") && savedKey) $("makeKeyInput").value = savedKey;
+
+  const landingCsv = $("csvFile");
+  if (landingCsv) {
+    landingCsv.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      renderLandingResults(auditCSV(text));
+    });
+  }
+
+  const clientFiles = $("auditFiles");
+  if (clientFiles) {
+    clientFiles.addEventListener("change", async (e) => {
       const files = Array.from(e.target.files || []);
       const combined = [];
-
       for (const file of files) {
         if (file.name.toLowerCase().endsWith(".csv")) {
           const text = await file.text();
           combined.push(...auditCSV(text));
         }
       }
-
-      renderAuditResults(combined);
+      renderClientAuditResults(combined);
     });
   }
 
-  const sendClaimBtn = document.getElementById("sendClaimBtn");
-  if (sendClaimBtn) {
-    sendClaimBtn.addEventListener("click", async () => {
-      const statusEl = document.getElementById("claimStatus");
-      try {
-        const primary = lastAuditItems[0] || {
-          vendor: "Manual Claim",
-          invoice: "N/A",
-          amount: 0,
-          currency: "USD",
-          reason: "Manual Review"
-        };
-        const saved = await addClaimToSheet(primary);
-        if (statusEl) statusEl.textContent = `Claim #${saved.task_id} sent to Make! (Sheet saved)`;
-      } catch (err) {
-        if (statusEl) statusEl.textContent = `Error: ${err.message}`;
-      }
-    });
-  }
-
-  renderClaimsQueue();
+  renderLocalQueue();
 });
