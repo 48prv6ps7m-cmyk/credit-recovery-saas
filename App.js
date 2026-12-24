@@ -50,11 +50,24 @@ function saveClientProfile() {
   }
 }
 
+function updateKeyStatus(msg) {
+  const status = document.getElementById("keyStatus");
+  if (status) {
+    status.innerText = msg;
+  }
+}
+
+function clearStoredMakeKey() {
+  localStorage.removeItem("vc_make_key");
+  updateKeyStatus("Cleared — you'll be prompted on next approve.");
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   const companyInput = document.getElementById("clientCompany");
   const aliasInput = document.getElementById("clientAlias");
   if (companyInput) companyInput.value = localStorage.getItem("vc_company") || "";
   if (aliasInput) aliasInput.value = localStorage.getItem("vc_alias") || "";
+  updateKeyStatus(localStorage.getItem("vc_make_key") ? "Key saved in this browser" : "No key saved");
   renderQueue();
 
   const auditInput = document.getElementById("auditFiles");
@@ -255,6 +268,7 @@ async function unlockAdmin() {
   }
   document.getElementById("adminLock")?.classList.add("hidden");
   document.getElementById("adminDashboard")?.classList.remove("hidden");
+  updateKeyStatus(localStorage.getItem("vc_make_key") ? "Key saved in this browser" : "No key saved");
   renderQueue();
 }
 
@@ -297,7 +311,9 @@ function renderQueue() {
         if (!mkKey) {
           mkKey = prompt("Enter your secret Make Webhook API Key (saved only in this browser):");
           if (!mkKey) return;
-          localStorage.setItem("vc_make_key", mkKey.trim());
+          mkKey = mkKey.trim();
+          localStorage.setItem("vc_make_key", mkKey);
+          updateKeyStatus("Key saved in this browser");
         }
         if (MAKE_APPROVE_WEBHOOK.startsWith("http")) {
           const res = await fetch(MAKE_APPROVE_WEBHOOK, {
@@ -310,6 +326,7 @@ function renderQueue() {
           });
           if (!res.ok) {
             localStorage.removeItem("vc_make_key");
+            updateKeyStatus("Rejected — key cleared");
             return alert("Rejected by Make — key cleared, re-enter it and retry.");
           }
         }
