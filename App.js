@@ -1,6 +1,10 @@
-const MAKE_DRAFT_WEBHOOK = "PASTE_WEBHOOK_1";
-const MAKE_APPROVE_WEBHOOK = "PASTE_WEBHOOK_2";
+const MAKE_DRAFT_WEBHOOK = "https://hook.us2.make.com/qoqojdmiciq8762u5xok9336a43d2gmb";
+const https:"https://hook.us2.make.com/mnhr4cigd12npcjyo78x52vzzi82w6qw";
 const ADMIN_SECRET = "JaCredit2026!";
+const MAKE_API_KEY = "Cookie$12";
+
+
+
 
 const PDF_LIB_URL = ["https:/", "https://cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.min.js"].join("/");
 const PDF_WORKER_URL = ["https:/", "https://cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.worker.min.js"].join("/");
@@ -210,12 +214,30 @@ function renderQueue() {
       b.className = "btn btn-sm";
       b.innerText = "Approve & Send";
       b.onclick = async () => {
+              b.onclick = async () => {
+        let mkKey = localStorage.getItem("vc_make_key");
+        if (!mkKey) {
+          mkKey = prompt("Enter your secret Make Webhook API Key (saved locally on your iPhone):");
+          if (!mkKey) return;
+          localStorage.setItem("vc_make_key", mkKey.trim());
+        }
         if (MAKE_APPROVE_WEBHOOK.startsWith("http")) {
-          await fetch(MAKE_APPROVE_WEBHOOK, {
+          const res = await fetch(MAKE_APPROVE_WEBHOOK, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-make-apikey": mkKey
+            },
             body: JSON.stringify({ task_id: item.task_id }),
           });
+          if (!res.ok) return alert("Rejected by Make — check your API key!");
+        }
+        q[idx].status = "SENT";
+        localStorage.setItem("vc_queue", JSON.stringify(q));
+        renderQueue();
+        alert("HITL #" + item.task_id + " approved & sent via Make!");
+      };
+
         }
         q[idx].status = "SENT";
         localStorage.setItem("vc_queue", JSON.stringify(q));
