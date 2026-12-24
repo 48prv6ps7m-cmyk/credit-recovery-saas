@@ -214,7 +214,6 @@ function renderQueue() {
       b.className = "btn btn-sm";
       b.innerText = "Approve & Send";
       b.onclick = async () => {
-              b.onclick = async () => {
         let mkKey = localStorage.getItem("vc_make_key");
         if (!mkKey) {
           mkKey = prompt("Enter your secret Make Webhook API Key (saved locally on your iPhone):");
