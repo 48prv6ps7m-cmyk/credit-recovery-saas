@@ -1,7 +1,8 @@
 const MAKE_DRAFT_WEBHOOK = "https://hook.us2.make.com/qoqojdmiciq8762u5xok9336a43d2gmb";
 const MAKE_APPROVE_WEBHOOK = "https://hook.us2.make.com/mnhr4cigd12npcjyo78x52vzzi82w6qw";
+const GAS_URL = "https://script.google.com/macros/s/AKfycbyayGZhkdveZEUzg5hb7xFBoiuhEqUC120JEc-h_RP5uqWJzzIfpglDPGhPLADnMUiDZQ/exec";
 
-// Optional UI-only gate: SHA-256 hex of your chosen admin passphrase (not real server auth)
+// Optional UI-only gate: leave blank while testing on iPhone XR
 const ADMIN_PASS_SHA256 = "";
 
 const PDF_LIB_URL = ["https://cdnjs.cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.min.js"].join("/");
@@ -16,83 +17,71 @@ pdfScript.onload = () => {
 };
 document.head.appendChild(pdfScript);
 
+function setStatus(id, msg, isError = false) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerText = msg;
+  el.style.color = isError ? "#f87171" : "#34d399";
+}
+
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function switchTab(tabId, btn) {
-  document.getElementById("clientTab")?.classList.add("hidden");
-  document.getElementById("adminTab")?.classList.add("hidden");
-  document.getElementById(tabId)?.classList.remove("hidden");
+function getStoredApiKey() {
+  const inputKey = (document.getElementById("makeKeyInput")?.value || "").trim();
+  return inputKey || localStorage.getItem("vc_make_key") || "";
+}
 
-  document.querySelectorAll(".tab-btn").forEach((b) => {
-    b.classList.remove("active");
-    b.setAttribute("aria-selected", "false");
+/* ---------- GOOGLE APPS SCRIPT HELPERS (text/plain avoids Safari CORS preflight) ---------- */
+async function addClaimToSheet(payload, apiKey) {
+  if (!GAS_URL.includes("/macros/s/") || GAS_URL.includes("YOUR_DEPLOY_ID")) {
+    return { ok: false, skipped: true, error: "GAS_URL not configured" };
+  }
+  const res = await fetch(GAS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "add",
+      api_key: apiKey,
+      ...payload
+    })
   });
-  if (btn) {
-    btn.classList.add("active");
-    btn.setAttribute("aria-selected", "true");
-  }
+  return res.json();
 }
 
-function saveClientProfile() {
-  const company = document.getElementById("clientCompany")?.value || "";
-  const alias = document.getElementById("clientAlias")?.value || "";
-  localStorage.setItem("vc_company", company);
-  localStorage.setItem("vc_alias", alias);
-
-  const status = document.getElementById("profileStatus");
-  if (status) {
-    status.innerText = "Workspace saved!";
-  } else {
-    alert("Workspace saved!");
+async function approveClaimInSheet(taskId, apiKey) {
+  if (!GAS_URL.includes("/macros/s/") || GAS_URL.includes("YOUR_DEPLOY_ID")) {
+    return { ok: false, skipped: true, error: "GAS_URL not configured" };
   }
+  const res = await fetch(GAS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "approve",
+      api_key: apiKey,
+      task_id: taskId
+    })
+  });
+  return res.json();
 }
 
-function updateKeyStatus(msg) {
-  const status = document.getElementById("keyStatus");
-  if (status) {
-    status.innerText = msg;
-  }
+function switchTab(tabId, btnEl) {
+  ["landingTab", "clientTab", "adminTab"].forEach((id) => {
+    document.getElementById(id)?.classList.toggle("hidden", id !== tabId);
+  });
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    const active = btn === btnEl;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
 }
-
-function clearStoredMakeKey() {
-  localStorage.removeItem("vc_make_key");
-  updateKeyStatus("Cleared — you'll be prompted on next approve.");
-}
-
-window.addEventListener("DOMContentLoaded", () => {
-  const companyInput = document.getElementById("clientCompany");
-  const aliasInput = document.getElementById("clientAlias");
-  if (companyInput) companyInput.value = localStorage.getItem("vc_company") || "";
-  if (aliasInput) aliasInput.value = localStorage.getItem("vc_alias") || "";
-  updateKeyStatus(localStorage.getItem("vc_make_key") ? "Key saved in this browser" : "No key saved");
-  renderQueue();
-
-  const auditInput = document.getElementById("auditFiles");
-  if (auditInput) {
-    auditInput.addEventListener("change", async function (e) {
-      const files = Array.from(e.target.files || []);
-      if (!files.length) return;
-      let findings = [];
-      for (const file of files) {
-        if (file.name.toLowerCase().endsWith(".csv")) {
-          findings = findings.concat(auditCSV(await file.text()));
-        } else if (file.name.toLowerCase().endsWith(".pdf")) {
-          findings = findings.concat(await auditPDF(file));
-        }
-      }
-      displayFindings(findings);
-    });
-  }
-});
 
 function parseCSVLine(line) {
   const result = [];
   let current = "";
   let inQuotes = false;
-
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (ch === '"') {
@@ -111,6 +100,111 @@ function parseCSVLine(line) {
   }
   result.push(current.trim());
   return result;
+}
+
+/* ---------- LANDING TAB SCANNER ---------- */
+function runDemoData() {
+  const sample = [
+    { Vendor: "Sysco Caribbean Foods", Invoice: "INV-88412", Amount: "4250.00", Type: "Paid" },
+    { Vendor: "Sysco Caribbean Foods", Invoice: "INV-88412", Amount: "4250.00", Type: "Duplicate Payment" },
+    { Vendor: "Tropical Hardware Supply", Invoice: "CM-9012", Amount: "-3180.50", Type: "Unapplied Credit Memo" },
+    { Vendor: "Miami Logistics Freight", Invoice: "INV-44109", Amount: "6849.50", Type: "Overcharge Rebate" }
+  ];
+  analyzeLandingRows(sample);
+}
+
+function maskVendor(name) {
+  if (!name) return "██████ Supply Co.";
+  const parts = name.trim().split(/\s+/);
+  return name.substring(0, 2) + "██████ " + (parts[parts.length - 1] || "Corp");
+}
+
+function analyzeLandingRows(rows) {
+  const seenInvoices = new Set();
+  const findings = [];
+  let total = 0;
+
+  rows.forEach((row) => {
+    const vendor = String(row.Vendor || row.vendor || row.Supplier || "Unknown Vendor").trim();
+    const inv = String(row.Invoice || row.invoice || row["Invoice #"] || "N/A").trim();
+    const rawAmt = parseFloat(String(row.Amount || row.amount || "0").replace(/[^0-9.-]+/g, ""));
+    const type = String(row.Type || row.Status || "").toLowerCase();
+
+    if (Number.isNaN(rawAmt) || rawAmt === 0) return;
+    const key = vendor.toLowerCase() + "_" + inv.toLowerCase();
+
+    if (rawAmt < 0 || type.includes("credit")) {
+      const val = Math.abs(rawAmt);
+      findings.push({ vendor, inv, reason: "Unapplied Credit Memo", amount: val });
+      total += val;
+    } else if (inv !== "N/A" && seenInvoices.has(key)) {
+      findings.push({ vendor, inv, reason: "Duplicate Invoice Payment", amount: rawAmt });
+      total += rawAmt;
+    } else if (type.includes("duplicate") || type.includes("overcharge") || type.includes("rebate")) {
+      findings.push({ vendor, inv, reason: "Billing Overcharge / Rebate", amount: rawAmt });
+      total += rawAmt;
+    }
+    if (inv !== "N/A") seenInvoices.add(key);
+  });
+
+  const table = document.getElementById("findingsTable");
+  if (!table) return;
+  table.innerHTML = "";
+
+  if (!findings.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 4;
+    td.style.color = "#94a3b8";
+    td.innerText = "No obvious duplicates or negative credits found.";
+    tr.appendChild(td);
+    table.appendChild(tr);
+  } else {
+    findings.forEach((f) => {
+      const tr = document.createElement("tr");
+      [
+        maskVendor(f.vendor),
+        f.inv.slice(0, 4) + "***",
+        f.reason,
+        "$" + f.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      ].forEach((text, i) => {
+        const td = document.createElement("td");
+        td.innerText = text;
+        if (i === 3) td.className = "amt-col";
+        tr.appendChild(td);
+      });
+      table.appendChild(tr);
+    });
+  }
+
+  const totalEl = document.getElementById("totalFound");
+  if (totalEl) totalEl.innerText = "$" + total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const countEl = document.getElementById("issueCount");
+  if (countEl) countEl.innerText = "Across " + findings.length + " flagged vendor discrepancies";
+  document.getElementById("resultsSection")?.classList.remove("hidden");
+}
+
+/* ---------- CLIENT PORTAL & ADMIN ---------- */
+function saveClientProfile() {
+  localStorage.setItem("vc_company", document.getElementById("clientCompany")?.value || "");
+  localStorage.setItem("vc_alias", document.getElementById("clientAlias")?.value || "");
+  setStatus("profileStatus", "Workspace saved!");
+}
+
+function saveMakeKeyFromInput() {
+  const val = (document.getElementById("makeKeyInput")?.value || "").trim();
+  if (!val) {
+    return setStatus("keyStatus", "Paste a key first.", true);
+  }
+  localStorage.setItem("vc_make_key", val);
+  setStatus("keyStatus", "Key saved in this iPhone browser.");
+}
+
+function clearStoredMakeKey() {
+  localStorage.removeItem("vc_make_key");
+  const inp = document.getElementById("makeKeyInput");
+  if (inp) inp.value = "";
+  setStatus("keyStatus", "Cleared — paste a new key before approving.");
 }
 
 function auditCSV(text) {
@@ -147,7 +241,7 @@ function auditCSV(text) {
 
 async function auditPDF(file) {
   if (!window.pdfjsLib) {
-    alert("PDF engine still loading, please select the PDF again in 2 seconds.");
+    setStatus("clientQueueStatus", "PDF engine still loading — select the PDF again in 2 seconds.", true);
     return [];
   }
   const buf = await file.arrayBuffer();
@@ -169,7 +263,7 @@ async function auditPDF(file) {
       vendor: file.name.split("_")[0] || "PDF Supplier",
       inv,
       reason: "PDF Credit Memo / Overpayment",
-      amount: Math.max(...amounts),
+      amount: Math.max(...amounts)
     });
   }
   return found;
@@ -185,7 +279,7 @@ function displayFindings(findings) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
     td.colSpan = 5;
-    td.innerText = "No duplicate invoices or unapplied credits detected in these files.";
+    td.innerText = "No duplicate invoices or unapplied credits detected.";
     tr.appendChild(td);
     body.appendChild(tr);
   }
@@ -203,7 +297,7 @@ function displayFindings(findings) {
     btn.type = "button";
     btn.className = "btn btn-sm";
     btn.innerText = "Queue Claim";
-    btn.onclick = () => queueClaimToMake(f);
+    btn.onclick = () => queueClaimToMake(f, "clientQueueStatus");
     tdAct.appendChild(btn);
     tr.appendChild(tdAct);
     body.appendChild(tr);
@@ -211,30 +305,26 @@ function displayFindings(findings) {
 
   const totalEl = document.getElementById("totalRecoverable");
   if (totalEl) {
-    totalEl.innerText =
-      "$" + total.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " Recoverable Found (" + findings.length + " items)";
+    totalEl.innerText = "$" + total.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " Recoverable Found (" + findings.length + " items)";
   }
   document.getElementById("scanSummary")?.classList.remove("hidden");
 }
 
-async function queueClaimToMake(f) {
+async function queueClaimToMake(f, statusId = "manualStatus") {
   const company = f.company || document.getElementById("clientCompany")?.value || "Client Company";
   const alias = localStorage.getItem("vc_alias") || document.getElementById("clientAlias")?.value || "";
+  const vendorEmail = (f.vendor_email || document.getElementById("defaultVendorEmail")?.value || "ar@supplier.com").trim();
   const taskId = String(Math.floor(100 + Math.random() * 900));
-  const vendorEmail =
-    f.vendor_email ||
-    prompt("Enter " + (f.vendor || "supplier") + "'s Accounts Receivable email:", "ar@supplier.com") ||
-    "";
 
   const payload = {
     task_id: taskId,
     company,
     recovery_alias: alias,
     vendor: f.vendor || "Unknown Supplier",
-    vendor_email: vendorEmail.trim(),
+    vendor_email: vendorEmail,
     invoice: f.inv || "N/A",
     amount: Number(f.amount || 0).toFixed(2),
-    reason: f.reason || "Billing Discrepancy",
+    reason: f.reason || "Billing Discrepancy"
   };
 
   const q = JSON.parse(localStorage.getItem("vc_queue") || "[]");
@@ -242,18 +332,39 @@ async function queueClaimToMake(f) {
   localStorage.setItem("vc_queue", JSON.stringify(q));
   renderQueue();
 
-  if (MAKE_DRAFT_WEBHOOK.startsWith("http")) {
+  setStatus(statusId, "Saving Claim #" + taskId + " to Google Sheets & Make...");
+  const apiKey = getStoredApiKey();
+  let sheetNote = "";
+
+  if (apiKey) {
     try {
-      await fetch(MAKE_DRAFT_WEBHOOK, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const sheetRes = await addClaimToSheet(payload, apiKey);
+      if (sheetRes.ok) {
+        sheetNote = "Sheet saved";
+      } else if (!sheetRes.skipped) {
+        sheetNote = "Sheet error: " + (sheetRes.error || "failed");
+      }
     } catch (err) {
-      console.error("Make draft webhook failed:", err);
+      sheetNote = "Sheet network error";
     }
+  } else {
+    sheetNote = "No API key saved (skipped Sheet)";
   }
-  alert("Claim #" + taskId + " queued & sent to Make AI Agent for HITL approval!");
+
+  try {
+    const res = await fetch(MAKE_DRAFT_WEBHOOK, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      setStatus(statusId, "Claim #" + taskId + " sent to Make! (" + sheetNote + ")");
+    } else {
+      setStatus(statusId, "Make HTTP " + res.status + " (" + sheetNote + ")", true);
+    }
+  } catch (err) {
+    setStatus(statusId, "Make network error (" + sheetNote + ")", true);
+  }
 }
 
 async function unlockAdmin() {
@@ -261,14 +372,12 @@ async function unlockAdmin() {
   if (ADMIN_PASS_SHA256) {
     const digest = await sha256Hex(pass);
     if (digest !== ADMIN_PASS_SHA256) {
-      return alert("Wrong password");
+      return setStatus("adminStatus", "Wrong passphrase.", true);
     }
-  } else if (!pass) {
-    return alert("Enter an admin passphrase");
   }
   document.getElementById("adminLock")?.classList.add("hidden");
   document.getElementById("adminDashboard")?.classList.remove("hidden");
-  updateKeyStatus(localStorage.getItem("vc_make_key") ? "Key saved in this browser" : "No key saved");
+  setStatus("keyStatus", localStorage.getItem("vc_make_key") ? "Key saved in this browser." : "No key saved yet.");
   renderQueue();
 }
 
@@ -279,8 +388,8 @@ async function triggerMakeDraft() {
     vendor_email: document.getElementById("mVendorEmail")?.value || "",
     inv: document.getElementById("mInvoice")?.value || "",
     amount: parseFloat(document.getElementById("mAmount")?.value || "0"),
-    reason: document.getElementById("mReason")?.value || "",
-  });
+    reason: document.getElementById("mReason")?.value || ""
+  }, "manualStatus");
 }
 
 function renderQueue() {
@@ -295,10 +404,9 @@ function renderQueue() {
 
   q.forEach((item, idx) => {
     const div = document.createElement("div");
-    div.style.cssText = "border-top:1px solid #1e293b; padding:12px 0; display:flex; justify-content:space-between; align-items:center; gap:10px;";
+    div.style.cssText = "border-top:1px solid #1e293b; padding:12px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;";
     const info = document.createElement("div");
-    info.innerText =
-      "HITL #" + item.task_id + ": " + item.company + " -> " + item.vendor + " ($" + item.amount + " | " + item.reason + ") [" + item.status + "]";
+    info.innerText = "HITL #" + item.task_id + ": " + item.company + " -> " + item.vendor + " ($" + item.amount + " | " + item.reason + ") [" + item.status + "]";
     div.appendChild(info);
 
     if (item.status === "PENDING") {
@@ -307,36 +415,103 @@ function renderQueue() {
       b.className = "btn btn-sm";
       b.innerText = "Approve & Send";
       b.onclick = async () => {
-        let mkKey = localStorage.getItem("vc_make_key");
-        if (!mkKey) {
-          mkKey = prompt("Enter your secret Make Webhook API Key (saved only in this browser):");
-          if (!mkKey) return;
-          mkKey = mkKey.trim();
-          localStorage.setItem("vc_make_key", mkKey);
-          updateKeyStatus("Key saved in this browser");
+        const inputKey = (document.getElementById("makeKeyInput")?.value || "").trim();
+        const apiKey = inputKey || localStorage.getItem("vc_make_key") || "";
+        if (!apiKey) {
+          return setStatus("queueActionStatus", "Paste your API Key in the box above first.", true);
         }
-        if (MAKE_APPROVE_WEBHOOK.startsWith("http")) {
+        if (inputKey) localStorage.setItem("vc_make_key", inputKey);
+
+        setStatus("queueActionStatus", "Approving HITL #" + item.task_id + " in Sheet & Make...");
+
+        try {
+          const sheetRes = await approveClaimInSheet(item.task_id, apiKey);
+          if (!sheetRes.ok && !sheetRes.skipped) {
+            return setStatus("queueActionStatus", "Sheet rejected: " + (sheetRes.error || "check API key / task_id"), true);
+          }
+        } catch (err) {
+          return setStatus("queueActionStatus", "Network/CORS error calling Google Sheet.", true);
+        }
+
+        try {
           const res = await fetch(MAKE_APPROVE_WEBHOOK, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-make-apikey": mkKey,
+              "x-make-apikey": apiKey
             },
-            body: JSON.stringify({ task_id: item.task_id, ...item }),
+            body: JSON.stringify({ task_id: item.task_id, ...item })
           });
           if (!res.ok) {
             localStorage.removeItem("vc_make_key");
-            updateKeyStatus("Rejected — key cleared");
-            return alert("Rejected by Make — key cleared, re-enter it and retry.");
+            setStatus("queueActionStatus", "Rejected by Make (HTTP " + res.status + ") — key cleared.", true);
+            return;
           }
+          q[idx].status = "SENT";
+          localStorage.setItem("vc_queue", JSON.stringify(q));
+          renderQueue();
+          setStatus("queueActionStatus", "HITL #" + item.task_id + " marked SENT in Sheet & Make!");
+        } catch (err) {
+          setStatus("queueActionStatus", "Sheet updated, but network/CORS error calling Make.", true);
         }
-        q[idx].status = "SENT";
-        localStorage.setItem("vc_queue", JSON.stringify(q));
-        renderQueue();
-        alert("HITL #" + item.task_id + " approved & sent via Make!");
       };
       div.appendChild(b);
     }
     list.appendChild(div);
   });
 }
+
+window.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab, btn));
+  });
+
+  const csvInput = document.getElementById("csvFile");
+  if (csvInput) {
+    csvInput.addEventListener("change", function (e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        const lines = evt.target.result.split(/\r?\n/).filter((l) => l.trim());
+        if (lines.length < 2) return;
+        const headers = parseCSVLine(lines[0]).map((h) => h.replace(/^"|"$/g, ""));
+        const rows = lines.slice(1).map((line) => {
+          const vals = parseCSVLine(line).map((v) => v.replace(/^"|"$/g, ""));
+          const obj = {};
+          headers.forEach((h, i) => (obj[h] = vals[i] || ""));
+          return obj;
+        });
+        analyzeLandingRows(rows);
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  const companyInput = document.getElementById("clientCompany");
+  const aliasInput = document.getElementById("clientAlias");
+  const keyInput = document.getElementById("makeKeyInput");
+  if (companyInput) companyInput.value = localStorage.getItem("vc_company") || "";
+  if (aliasInput) aliasInput.value = localStorage.getItem("vc_alias") || "";
+  if (keyInput && localStorage.getItem("vc_make_key")) {
+    keyInput.value = localStorage.getItem("vc_make_key");
+  }
+  renderQueue();
+
+  const auditInput = document.getElementById("auditFiles");
+  if (auditInput) {
+    auditInput.addEventListener("change", async function (e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let findings = [];
+      for (const file of files) {
+        if (file.name.toLowerCase().endsWith(".csv")) {
+          findings = findings.concat(auditCSV(await file.text()));
+        } else if (file.name.toLowerCase().endsWith(".pdf")) {
+          findings = findings.concat(await auditPDF(file));
+        }
+      }
+      displayFindings(findings);
+    });
+  }
+});
