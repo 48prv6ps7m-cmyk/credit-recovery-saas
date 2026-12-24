@@ -133,6 +133,13 @@
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab, btn));
     });
+ <script>
+  window.addEventListener("error", function (e) {
+    var box = document.getElementById("adminStatus") || document.body;
+    box.textContent = "JS Error: " + (e.message || e.type) + " @ " + (e.lineno || "?");
+  });
+</script>
+    
   </script>
   <script src="app.js"></script>
 </body>
