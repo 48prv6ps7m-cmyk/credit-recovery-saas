@@ -3,7 +3,7 @@ const MAKE_APPROVE_WEBHOOK = "https://hook.us2.make.com/mnhr4cigd12npcjyo78x52vz
 const GAS_URL = "https://script.google.com/macros/s/AKfycbyayGZhkdveZEUzg5hb7xFBoiuhEqUC120JEc-h_RP5uqWJzzIfpglDPGhPLADnMUiDZQ/exec";
 
 // Optional UI-only gate: leave blank while testing on iPhone XR
-const ADMIN_PASS_SHA256 = "";
+const ADMIN_PASS_SHA256 = "cb9e7951154d107c44f4cb0ea8abff75281a117bb1d0637d9425938af46aa5ef";
 
 const PDF_LIB_URL = ["https://cdnjs.cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.min.js"].join("/");
 const PDF_WORKER_URL = ["https://cdnjs.cloudflare.com", "ajax", "libs", "pdf.js", "3.11.174", "pdf.worker.min.js"].join("/");
