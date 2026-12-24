@@ -6,7 +6,7 @@
   <title>VendorCredit AI — Client & Admin Recovery Hub</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #020617; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 20px; line-height: 1.5; }
+    body { background: #020617; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; line-height: 1.5; }
     .wrap { max-width: 860px; margin: 0 auto; }
     .nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid #1e293b; flex-wrap: wrap; gap: 10px; }
     .logo { font-size: 20px; font-weight: 800; color: #34d399; }
@@ -15,9 +15,12 @@
     .tab-btn.active { background: #10b981; color: #020617; border-color: #10b981; }
     .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 20px; margin-top: 18px; }
     h3 { margin-bottom: 10px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-top: 8px; }
     input { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: #fff; margin: 6px 0 12px; font-size: 14px; }
     .btn { background: #10b981; color: #020617; font-weight: 700; padding: 11px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; }
+    .btn:hover { background: #34d399; }
     .btn-sm { padding: 7px 12px; font-size: 12px; }
+    .status-msg { font-size: 12px; color: #34d399; margin-left: 10px; }
     .hidden { display: none; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
     th { text-align: left; color: #94a3b8; border-bottom: 1px solid #1e293b; padding: 8px; }
@@ -28,24 +31,28 @@
   <div class="wrap">
     <div class="nav">
       <div class="logo">VendorCredit<span style="color:#fff;">AI</span></div>
-      <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('clientTab', this)">Client Portal &amp; Audit Agent</button>
-        <button class="tab-btn" onclick="switchTab('adminTab', this)">Admin HITL Hub</button>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="clientTab" role="tab" aria-selected="true">Client Portal &amp; Audit Agent</button>
+        <button type="button" class="tab-btn" data-tab="adminTab" role="tab" aria-selected="false">Admin HITL Hub</button>
       </div>
     </div>
 
-    <div id="clientTab">
+    <div id="clientTab" role="tabpanel">
       <div class="card">
         <h3>Client Workspace &amp; Authorized Recovery Email</h3>
         <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Provide your restricted AP recovery alias (e.g., ap-recovery@yourcompany.com) so our HITL agent can submit verified claims to your suppliers.</p>
-        <input id="clientCompany" placeholder="Your Company Name (e.g., Tropical Distributors Ltd)" />
-        <input id="clientAlias" placeholder="Authorized Recovery Email Alias (e.g., ap-recovery@company.com)" />
-        <button class="btn btn-sm" onclick="saveClientProfile()">Save Workspace Info</button>
+        <label for="clientCompany">Company Name</label>
+        <input id="clientCompany" type="text" placeholder="Your Company Name (e.g., Tropical Distributors Ltd)" />
+        <label for="clientAlias">Authorized Recovery Email Alias</label>
+        <input id="clientAlias" type="email" placeholder="Authorized Recovery Email Alias (e.g., ap-recovery@company.com)" />
+        <button type="button" class="btn btn-sm" id="saveProfileBtn" onclick="saveClientProfile()">Save Workspace Info</button>
+        <span id="profileStatus" class="status-msg" aria-live="polite"></span>
       </div>
 
       <div class="card">
         <h3>AI Accounting Agent (Upload CSV Ledgers or PDF Invoices)</h3>
         <p style="font-size:13px; color:#94a3b8; margin-bottom:12px;">Scans 100% locally in your browser for duplicate invoices, overpayments, and unapplied credit memos before queueing claims.</p>
+        <label for="auditFiles">Ledger / Invoice Files (.csv, .pdf)</label>
         <input type="file" id="auditFiles" accept=".csv,.pdf" multiple />
         <div id="scanSummary" class="hidden" style="margin-top:16px; padding:14px; background:#064e3b44; border:1px solid #059669; border-radius:10px;">
           <strong style="color:#34d399; font-size:18px;" id="totalRecoverable">$0.00 Recoverable Found</strong>
@@ -61,23 +68,31 @@
       </div>
     </div>
 
-    <div id="adminTab" class="hidden">
+    <div id="adminTab" class="hidden" role="tabpanel">
       <div id="adminLock" class="card">
         <h3>Admin Command Center</h3>
-        <input type="password" id="adminPassInput" placeholder="Enter Admin Password" />
-        <button class="btn" onclick="unlockAdmin()">Unlock HITL Hub</button>
+        <label for="adminPassInput">Admin Password</label>
+        <input type="password" id="adminPassInput" autocomplete="current-password" placeholder="Enter Admin Password" />
+        <button type="button" class="btn" onclick="unlockAdmin()">Unlock HITL Hub</button>
+        <span id="adminStatus" class="status-msg" aria-live="polite"></span>
       </div>
 
       <div id="adminDashboard" class="hidden">
         <div class="card">
           <h3>Manual Claim Trigger (Sends to Make AI Agent)</h3>
-          <input id="mCompany" placeholder="Client Company Name" />
-          <input id="mVendor" placeholder="Supplier Name" />
-          <input id="mVendorEmail" placeholder="Supplier AR Email" />
-          <input id="mInvoice" placeholder="Invoice / Credit Memo #" />
-          <input id="mAmount" placeholder="Claim Amount (USD)" />
-          <input id="mReason" placeholder="Discrepancy Reason (e.g., Duplicate Payment)" />
-          <button class="btn" onclick="triggerMakeDraft()">Generate AI Draft &amp; Send HITL Alert</button>
+          <label for="mCompany">Client Company Name</label>
+          <input id="mCompany" type="text" placeholder="Client Company Name" />
+          <label for="mVendor">Supplier Name</label>
+          <input id="mVendor" type="text" placeholder="Supplier Name" />
+          <label for="mVendorEmail">Supplier AR Email</label>
+          <input id="mVendorEmail" type="email" placeholder="Supplier AR Email" />
+          <label for="mInvoice">Invoice / Credit Memo #</label>
+          <input id="mInvoice" type="text" placeholder="Invoice / Credit Memo #" />
+          <label for="mAmount">Claim Amount (USD)</label>
+          <input id="mAmount" type="number" step="0.01" min="0" placeholder="Claim Amount (USD)" />
+          <label for="mReason">Discrepancy Reason</label>
+          <input id="mReason" type="text" placeholder="Discrepancy Reason (e.g., Duplicate Payment)" />
+          <button type="button" class="btn" onclick="triggerMakeDraft()">Generate AI Draft &amp; Send HITL Alert</button>
         </div>
 
         <div class="card">
@@ -88,6 +103,23 @@
       </div>
     </div>
   </div>
+
+  <script>
+    function switchTab(tabId, btnEl) {
+      document.getElementById('clientTab').classList.toggle('hidden', tabId !== 'clientTab');
+      document.getElementById('adminTab').classList.toggle('hidden', tabId !== 'adminTab');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn === btnEl;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab, btn));
+    });
+  </script>
   <script src="app.js"></script>
 </body>
 </html>
