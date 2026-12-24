@@ -207,6 +207,83 @@ function clearStoredMakeKey() {
   setStatus("keyStatus", "Cleared — paste a new key before approving.");
 }
 
+function parseMoneyValue(raw) {
+  if (raw === null || raw === undefined) return { amount: 0, currency: "USD" };
+  const str = String(raw).trim();
+  let currency = "USD";
+  if (/\bJMD\b|J\$/i.test(str)) currency = "JMD";
+  else if (/\bCAD\b|C\$/i.test(str)) currency = "CAD";
+  else if (/\bEUR\b|€/i.test(str)) currency = "EUR";
+  else if (/\bGBP\b|£/i.test(str)) currency = "GBP";
+
+  const negativeParens = /^\(.*\)$/.test(str);
+  const cleaned = str.replace(/[^0-9.-]/g, "");
+  let amount = parseFloat(cleaned);
+  if (Number.isNaN(amount)) amount = 0;
+  if (negativeParens && amount > 0) amount = -amount;
+  return { amount, currency };
+}
+
+function summarizeAuditItems(items, options = {}) {
+  const tolerance = typeof options.tolerance === "number" ? options.tolerance : 1.0;
+  const byCurrency = {};
+
+  for (const item of items) {
+    const cur = item.currency || "USD";
+    if (!byCurrency[cur]) {
+      byCurrency[cur] = {
+        currency: cur,
+        grossFlagged: 0,
+        creditsTotal: 0,
+        duplicatesTotal: 0,
+        overchargesTotal: 0,
+        nearDupReviewCount: 0,
+        netRecoverable: 0,
+        count: 0
+      };
+    }
+    const bucket = byCurrency[cur];
+    const absAmt = Math.abs(Number(item.amount) || 0);
+    const reason = String(item.reason || "").toLowerCase();
+
+    bucket.count += 1;
+    bucket.grossFlagged += absAmt;
+
+    if (reason.includes("credit")) {
+      bucket.creditsTotal += absAmt;
+    } else if (reason.includes("duplicate")) {
+      bucket.duplicatesTotal += absAmt;
+      if (typeof item.diff === "number" && item.diff > 0 && item.diff <= tolerance) {
+        bucket.nearDupReviewCount += 1;
+      }
+    } else if (reason.includes("overcharge")) {
+      bucket.overchargesTotal += absAmt;
+    }
+  }
+
+  for (const cur of Object.keys(byCurrency)) {
+    const b = byCurrency[cur];
+    // Net recoverable avoids double-counting when credits offset overcharges/duplicates
+    b.netRecoverable = Math.max(0, (b.duplicatesTotal + b.overchargesTotal) - b.creditsTotal);
+  }
+
+  return byCurrency;
+}
+
+function formatAccountingSummary(items) {
+  const summary = summarizeAuditItems(items);
+  const currencies = Object.keys(summary);
+  if (currencies.length === 0) {
+    return "Recoverable Found (0 items) — Gross: $0.00 | Net: $0.00";
+  }
+
+  return currencies.map((cur) => {
+    const b = summary[cur];
+    const fmt = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const reviewNote = b.nearDupReviewCount > 0 ? ` | Review: ${b.nearDupReviewCount}` : "";
+    return `${cur} Gross: ${fmt(b.grossFlagged)} | Credits: ${fmt(b.creditsTotal)} | Net: ${fmt(b.netRecoverable)}${reviewNote}`;
+  }).join(" • ");
+}
 function auditCSV(text) {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return [];
