@@ -16,6 +16,7 @@
     .tab-btn { background: #0f172a; color: #94a3b8; border: 1px solid #1e293b; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
     .tab-btn.active { background: #10b981; color: #020617; border-color: #10b981; }
     .badge { font-size: 12px; background: #0f172a; color: #6ee7b7; padding: 5px 12px; border-radius: 99px; border: 1px solid #065f46; display: inline-block; margin-bottom: 14px; }
+    .js-pill { font-size: 11px; color: #94a3b8; background: #0f172a; border: 1px solid #1e293b; padding: 4px 10px; border-radius: 99px; }
     .hero { text-align: center; margin-bottom: 28px; }
     h1 { font-size: 30px; font-weight: 800; line-height: 1.2; margin-bottom: 12px; }
     h1 span { color: #34d399; }
@@ -63,10 +64,11 @@
     <div class="container nav">
       <div class="logo">VendorCredit<span>AI</span></div>
       <div class="tabs" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="landingTab" role="tab" aria-selected="true">Free Scan &amp; Pricing</button>
-        <button type="button" class="tab-btn" data-tab="clientTab" role="tab" aria-selected="false">Client Portal</button>
-        <button type="button" class="tab-btn" data-tab="adminTab" role="tab" aria-selected="false">Admin HITL Hub</button>
+        <button type="button" class="tab-btn active" data-tab="landingTab" role="tab" aria-selected="true" onclick="vcSwitchTab('landingTab', this)">Free Scan &amp; Pricing</button>
+        <button type="button" class="tab-btn" data-tab="clientTab" role="tab" aria-selected="false" onclick="vcSwitchTab('clientTab', this)">Client Portal</button>
+        <button type="button" class="tab-btn" data-tab="adminTab" role="tab" aria-selected="false" onclick="vcSwitchTab('adminTab', this)">Admin HITL Hub</button>
       </div>
+      <span id="jsLoadStatus" class="js-pill">Checking app.js...</span>
     </div>
   </header>
 
@@ -251,6 +253,26 @@
     </a>
   </footer>
 
-  <script src="app.js"></script>
+  <script>
+    function vcSwitchTab(tabId, btnEl) {
+      ["landingTab", "clientTab", "adminTab"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.toggle("hidden", id !== tabId);
+      });
+      document.querySelectorAll(".tab-btn").forEach(function (btn) {
+        var active = btn === btnEl;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+    }
+    window.addEventListener("DOMContentLoaded", function () {
+      var pill = document.getElementById("jsLoadStatus");
+      if (pill && pill.textContent === "Checking app.js...") {
+        pill.textContent = "app.js missing/error";
+        pill.style.color = "#f87171";
+      }
+    });
+  </script>
+  <script src="app.js" onload="(function(){var p=document.getElementById('jsLoadStatus');if(p){p.textContent='app.js ready';p.style.color='#34d399';}})()" onerror="(function(){var p=document.getElementById('jsLoadStatus');if(p){p.textContent='app.js failed';p.style.color='#f87171';}})()"></script>
 </body>
 </html>
