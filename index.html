@@ -111,13 +111,13 @@
               <div class="price">$850 <span>/ month</span></div>
               <div class="fee">+ 10% of recovered credits</div>
               <ul>
-                <li>✓ Full unmasked supplier & invoice audit report</li>
+                <li>✓ Full unmasked supplier &amp; invoice audit report</li>
                 <li>✓ Unlimited monthly CSV ledger scans</li>
                 <li>✓ Automated AI supplier claim emails</li>
                 <li>✓ Cancel anytime</li>
               </ul>
             </div>
-            <a href="https://wise.com/pay/r/bHTLkaQR8IkxGWA" class="btn btn-dark">Start Monthly ($850)</a>
+            <a href="https://wise.com/pay/r/bHTLkaQR8IkxGWA" target="_blank" rel="noopener noreferrer" class="btn btn-dark">Start Monthly ($850)</a>
           </div>
 
           <div class="plan-card plan-featured">
@@ -129,22 +129,49 @@
               <ul>
                 <li>✓ Everything in Monthly (equivalent to $708/mo)</li>
                 <li>✓ Reduced 7.5% recovery success fee</li>
-                <li>✓ Priority AI vendor follow-up & dispute drafting</li>
+                <li>✓ Priority AI vendor follow-up &amp; dispute drafting</li>
                 <li>✓ Covered 100% if first audit exceeds $8,500</li>
               </ul>
             </div>
-            <a href="https://wise.com/pay/r/Gfgg0J6Wh3hAIjw" class="btn btn-full">Start Annual ($8,500/yr)</a>
+            <a href="https://wise.com/pay/r/Gfgg0J6Wh3hAIjw" target="_blank" rel="noopener noreferrer" class="btn btn-full">Start Annual ($8,500/yr)</a>
           </div>
         </div>
       </div>
     </div>
   </main>
-    <footer style="text-align:center; padding:40px 20px 10px; border-top:1px solid #1e293b; margin-top:60px;">
-    <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Security-NDA-Authorization-43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" style="color:#64748b; font-size:12px; text-decoration:underline;">
+
+  <footer style="text-align:center; padding:40px 20px 10px; border-top:1px solid #1e293b; margin-top:60px;">
+    <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Security-NDA-Authorization-43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" rel="noopener noreferrer" style="color:#64748b; font-size:12px; text-decoration:underline;">
       Security, Mutual NDA &amp; Supplier Recovery LOA Terms
     </a>
   </footer>
+
   <script>
+    function parseCSVLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
     document.getElementById('csvFile').addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -152,9 +179,9 @@
       reader.onload = function(evt) {
         const lines = evt.target.result.split(/\r?\n/).filter(l => l.trim());
         if (lines.length < 2) return;
-        const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+        const headers = parseCSVLine(lines[0]).map(h => h.replace(/^"|"$/g, ''));
         const rows = lines.slice(1).map(line => {
-          const vals = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
+          const vals = parseCSVLine(line).map(v => v.replace(/^"|"$/g, ''));
           const obj = {};
           headers.forEach((h, i) => obj[h] = vals[i] || "");
           return obj;
@@ -176,7 +203,7 @@
 
     function maskVendor(name) {
       if (!name) return "██████ Supply Co.";
-      const parts = name.trim().split(" ");
+      const parts = name.trim().split(/\s+/);
       return name.substring(0, 2) + "██████ " + (parts[parts.length - 1] || "Corp");
     }
 
@@ -186,16 +213,20 @@
       let total = 0;
 
       rows.forEach(row => {
-        const vendor = row.Vendor || row.vendor || row.Supplier || "Unknown Vendor";
-        const inv = row.Invoice || row.invoice || row["Invoice #"] || "N/A";
+        const vendor = String(row.Vendor || row.vendor || row.Supplier || "Unknown Vendor").trim();
+        const inv = String(row.Invoice || row.invoice || row["Invoice #"] || "N/A").trim();
         const rawAmt = parseFloat(String(row.Amount || row.amount || "0").replace(/[^0-9.-]+/g, ""));
         const type = String(row.Type || row.Status || "").toLowerCase();
 
-                if (rawAmt < 0 || type.includes("credit")) {
+        if (Number.isNaN(rawAmt) || rawAmt === 0) return;
+
+        const key = vendor.toLowerCase() + "_" + inv.toLowerCase();
+
+        if (rawAmt < 0 || type.includes("credit")) {
           const val = Math.abs(rawAmt);
           findings.push({ vendor, inv, reason: "Unapplied Credit Memo", amount: val });
           total += val;
-        } else if (inv !== "N/A" && seenInvoices.has(vendor + "_" + inv)) {
+        } else if (inv !== "N/A" && seenInvoices.has(key)) {
           findings.push({ vendor, inv, reason: "Duplicate Invoice Payment", amount: rawAmt });
           total += rawAmt;
         } else if (type.includes("duplicate") || type.includes("overcharge") || type.includes("rebate")) {
@@ -203,7 +234,7 @@
           total += rawAmt;
         }
 
-        if (inv !== "N/A") seenInvoices.add(vendor + "_" + inv);
+        if (inv !== "N/A") seenInvoices.add(key);
       });
 
       const table = document.getElementById('findingsTable');
@@ -224,7 +255,7 @@
             maskVendor(f.vendor),
             f.inv.slice(0, 4) + "***",
             f.reason,
-            "$" + f.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })
+            "$" + f.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           ];
           cells.forEach((text, index) => {
             const td = document.createElement('td');
@@ -236,17 +267,10 @@
         });
       }
 
-      document.getElementById('totalFound').innerText = "$" + total.toLocaleString('en-US', { minimumFractionDigits: 2 });
+      document.getElementById('totalFound').innerText = "$" + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       document.getElementById('issueCount').innerText = "Across " + findings.length + " flagged vendor discrepancies";
       document.getElementById('resultsSection').classList.remove('hidden');
     }
   </script>
 </body>
 </html>
-
-
-          
-
-
-
-          
