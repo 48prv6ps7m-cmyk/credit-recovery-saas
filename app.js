@@ -637,7 +637,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      renderClientAuditResults(combined);
+            renderClientAuditResults(combined);
       const statusEl = $("clientQueueStatus");
       if (statusEl) {
         statusEl.textContent = skippedPdf > 0
@@ -646,3 +646,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+  renderLocalQueue();
+});
