@@ -489,7 +489,7 @@ async function approveClaimInSheet(taskId) {
 
   try {
     const apiKey = getStoredMakeKey();
-    const targetUrl = MAKE_APPROVE_WEBHOOK || APPS_SCRIPT_URL;
+    const targetUrl = APPS_SCRIPT_URL || MAKE_APPROVE_WEBHOOK;
     if (targetUrl) {
       await postJsonTextPlain(targetUrl, {
         action: "approve_claim",
@@ -506,7 +506,6 @@ async function approveClaimInSheet(taskId) {
     if (statusEl) statusEl.textContent = `Send error: ${err.message}`;
   }
 }
-
 function renderLocalQueue() {
   const list = $("localQueueList");
   if (!list) return;
