@@ -621,20 +621,28 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  const clientFiles = $("auditFiles");
+    const clientFiles = $("auditFiles");
   if (clientFiles) {
     clientFiles.addEventListener("change", async (e) => {
       const files = Array.from(e.target.files || []);
       const combined = [];
+      let skippedPdf = 0;
+
       for (const file of files) {
         if (file.name.toLowerCase().endsWith(".csv")) {
           const text = await file.text();
           combined.push(...auditCSV(text));
+        } else if (file.name.toLowerCase().endsWith(".pdf")) {
+          skippedPdf += 1;
         }
       }
+
       renderClientAuditResults(combined);
+      const statusEl = $("clientQueueStatus");
+      if (statusEl) {
+        statusEl.textContent = skippedPdf > 0
+          ? `Note: ${skippedPdf} PDF file(s) skipped — browser scanner currently parses .csv ledgers only.`
+          : "";
+      }
     });
   }
-
-  renderLocalQueue();
-});
