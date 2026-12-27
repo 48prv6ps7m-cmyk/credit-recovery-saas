@@ -1,4 +1,4 @@
-const SCRIPT_URL = "YOUR_APPS_SCRIPT_EXEC_URL_HERE";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby7j6b2ma4FZsrb8kdKt4IBRxheZTjrgET39WRL_-MItvfqht8KjFzmRTBSWXnvFlkbgw/exec";
 const REQUEST_TIMEOUT_MS = 20000;
 
 const tabClient = document.getElementById("tabClient");
