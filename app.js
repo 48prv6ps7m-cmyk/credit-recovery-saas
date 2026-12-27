@@ -1,4 +1,4 @@
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby7j6b2ma4FZsrb8kdKt4IBRxheZTjrgET39WRL_-MItvfqht8KjFzmRTBSWXnvFlkbgw/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz4MLTNlq-4-ZrGD7WUoHU7aJ1Zti0bAHeOCDQAd4JTo2LrXxy5qyip55JAUO4hZMEOrg/exec";
 const REQUEST_TIMEOUT_MS = 20000;
 
 let lastDiagnostics = null;
