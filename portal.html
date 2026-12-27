@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VendorCredit AI — Client & Admin Recovery Hub</title>
+  <title>VendorCredit AI — Client &amp; Admin Recovery Hub</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #020617; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; line-height: 1.5; }
@@ -22,12 +22,25 @@
     .btn-sm { padding: 7px 12px; font-size: 12px; }
     .btn-muted { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
     .btn-muted:hover { background: #334155; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #ef4444; }
     .admin-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
     .status-msg { font-size: 12px; color: #34d399; margin-left: 10px; }
-    .hidden { display: none; }
+    .status-err { color: #f87171; }
+    .hidden { display: none !important; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
     th { text-align: left; color: #94a3b8; border-bottom: 1px solid #1e293b; padding: 8px; }
     td { padding: 10px 8px; border-bottom: 1px solid #1e293b; }
+    /* Error Diagnostics Banner */
+    .error-banner { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; border-radius: 12px; padding: 14px 16px; margin-top: 16px; }
+    .error-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .error-meta { font-size: 11px; color: #fca5a5; margin-top: 2px; }
+    .error-msg { font-size: 13px; margin-top: 8px; color: #fff; }
+    .error-raw { margin-top: 10px; padding: 10px; background: #020617; color: #cbd5e1; border: 1px solid #334155; border-radius: 8px; font-size: 11px; overflow-x: auto; max-height: 220px; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge.pending { background: #78350f; color: #fde68a; }
+    .badge.approved { background: #064e3b; color: #6ee7b7; }
+    .badge.rejected { background: #7f1d1d; color: #fecaca; }
   </style>
 </head>
 <body>
@@ -38,6 +51,22 @@
         <button type="button" class="tab-btn active" data-tab="clientTab" role="tab" aria-selected="true">Client Portal &amp; Audit Agent</button>
         <button type="button" class="tab-btn" data-tab="adminTab" role="tab" aria-selected="false">Admin HITL Hub</button>
       </div>
+    </div>
+
+    <!-- Shared Error Diagnostics Banner -->
+    <div id="errorPrompt" class="error-banner hidden" role="alert">
+      <div class="error-head">
+        <div>
+          <strong id="errorTitle">Request Failed</strong>
+          <div id="errorMeta" class="error-meta"></div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-sm btn-muted" id="copyDiagBtn">Copy Log</button>
+          <button type="button" class="btn btn-sm btn-muted" id="dismissErrorBtn">Dismiss</button>
+        </div>
+      </div>
+      <p id="errorMessage" class="error-msg"></p>
+      <pre id="errorRaw" class="error-raw hidden"></pre>
     </div>
 
     <div id="clientTab" role="tabpanel">
@@ -74,6 +103,7 @@
     <div id="adminTab" class="hidden" role="tabpanel">
       <div id="adminLock" class="card">
         <h3>Admin Command Center</h3>
+        <p style="font-size:13px; color:#94a3b8; margin-bottom:8px;">Authenticated server-side via Google Apps Script HMAC session token.</p>
         <label for="adminPassInput">Admin Password</label>
         <input type="password" id="adminPassInput" autocomplete="current-password" placeholder="Enter Admin Password" />
         <button type="button" class="btn" onclick="unlockAdmin()">Unlock HITL Hub</button>
@@ -83,13 +113,14 @@
       <div id="adminDashboard" class="hidden">
         <div class="card">
           <div class="admin-head">
-            <h3 style="margin-bottom:0;">Key Rotation &amp; Session Tools</h3>
-            <div>
-              <button type="button" class="btn btn-sm btn-muted" onclick="clearStoredMakeKey()">Clear Stored Make Key</button>
+            <h3 style="margin-bottom:0;">Admin Session &amp; Queue Controls</h3>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-muted" onclick="loadAdminClaims()">Refresh Queue</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="logoutAdmin()">Sign Out &amp; Lock</button>
               <span id="keyStatus" class="status-msg" aria-live="polite"></span>
             </div>
           </div>
-          <p style="font-size:13px; color:#94a3b8;">Clears the saved Make webhook key from this iPhone browser so the next Approve &amp; Send prompts for your rotated key.</p>
+          <p style="font-size:13px; color:#94a3b8;">Your Make webhook API key is stored securely on the server in Apps Script Script Properties—never in this browser.</p>
         </div>
 
         <div class="card">
@@ -107,12 +138,15 @@
           <label for="mReason">Discrepancy Reason</label>
           <input id="mReason" type="text" placeholder="Discrepancy Reason (e.g., Duplicate Payment)" />
           <button type="button" class="btn" onclick="triggerMakeDraft()">Generate AI Draft &amp; Send HITL Alert</button>
+          <span id="manualStatus" class="status-msg" aria-live="polite"></span>
         </div>
 
         <div class="card">
           <h3>Pending HITL Approval Queue</h3>
-          <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Verify the invoice math below and tap Approve to fire the supplier claim via Make + Brevo.</p>
-          <div id="localQueueList">No claims queued in this browser session yet.</div>
+          <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Verify the invoice math below and tap Approve &amp; Send to fire the supplier claim via Make + Brevo.</p>
+          <div style="overflow-x:auto;">
+            <div id="localQueueList">Loading queue...</div>
+          </div>
         </div>
       </div>
     </div>
@@ -128,6 +162,10 @@
         btn.classList.toggle('active', isActive);
         btn.setAttribute('aria-selected', String(isActive));
       });
+
+      if (tabId === 'adminTab' && typeof syncAdminUI === 'function') {
+        syncAdminUI();
+      }
     }
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -135,8 +173,13 @@
     });
 
     window.addEventListener('error', function (e) {
-      const box = document.getElementById('adminStatus') || document.body;
-      box.textContent = 'JS Error: ' + (e.message || e.type) + ' @ ' + (e.lineno || '?');
+      if (typeof showErrorPrompt === 'function') {
+        showErrorPrompt({
+          stage: 'browser_js',
+          code: 'UNCAUGHT_ERROR',
+          error: (e.message || e.type) + ' @ line ' + (e.lineno || '?')
+        });
+      }
     });
   </script>
   <script src="app.js"></script>
