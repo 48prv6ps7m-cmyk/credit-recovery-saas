@@ -3,185 +3,255 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VendorCredit AI — Client &amp; Admin Recovery Hub</title>
+  <title>VendorCredit AI — Client &amp; Admin Portal</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #020617; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; line-height: 1.5; }
-    .wrap { max-width: 860px; margin: 0 auto; }
-    .nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid #1e293b; flex-wrap: wrap; gap: 10px; }
-    .logo { font-size: 20px; font-weight: 800; color: #34d399; }
-    .tabs { display: flex; gap: 8px; }
-    .tab-btn { background: #0f172a; color: #94a3b8; border: 1px solid #1e293b; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
-    .tab-btn.active { background: #10b981; color: #020617; border-color: #10b981; }
-    .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 20px; margin-top: 18px; }
-    h3 { margin-bottom: 10px; }
-    label { display: block; font-size: 12px; color: #94a3b8; margin-top: 8px; }
-    input { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: #fff; margin: 6px 0 12px; font-size: 14px; }
-    .btn { background: #10b981; color: #020617; font-weight: 700; padding: 11px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; }
-    .btn:hover { background: #34d399; }
-    .btn-sm { padding: 7px 12px; font-size: 12px; }
-    .btn-muted { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
-    .btn-muted:hover { background: #334155; }
-    .btn-danger { background: #dc2626; color: #fff; }
-    .btn-danger:hover { background: #ef4444; }
-    .admin-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
-    .status-msg { font-size: 12px; color: #34d399; margin-left: 10px; }
-    .status-err { color: #f87171; }
-    .hidden { display: none !important; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
-    th { text-align: left; color: #94a3b8; border-bottom: 1px solid #1e293b; padding: 8px; }
-    td { padding: 10px 8px; border-bottom: 1px solid #1e293b; }
-    /* Error Diagnostics Banner */
-    .error-banner { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; border-radius: 12px; padding: 14px 16px; margin-top: 16px; }
-    .error-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-    .error-meta { font-size: 11px; color: #fca5a5; margin-top: 2px; }
-    .error-msg { font-size: 13px; margin-top: 8px; color: #fff; }
-    .error-raw { margin-top: 10px; padding: 10px; background: #020617; color: #cbd5e1; border: 1px solid #334155; border-radius: 8px; font-size: 11px; overflow-x: auto; max-height: 220px; }
-    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .badge.pending { background: #78350f; color: #fde68a; }
-    .badge.approved { background: #064e3b; color: #6ee7b7; }
-    .badge.rejected { background: #7f1d1d; color: #fecaca; }
+    :root {
+      --bg: #020617;
+      --card: #0f172a;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --danger: #f87171;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { font-size: 20px; font-weight: 800; color: var(--accent-hover); text-decoration: none; }
+    .brand span { color: #fff; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tab, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid #334155;
+      background: var(--card);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .tab.active, .btn {
+      background: var(--accent);
+      color: var(--bg);
+      border-color: var(--accent);
+    }
+    .btn.ghost { background: var(--bg); color: var(--text); border-color: #334155; }
+    .btn.sm { padding: 6px 10px; font-size: 12px; }
+    .card {
+      margin-top: 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+    }
+    h1 { font-size: 24px; margin-bottom: 6px; }
+    h2 { font-size: 18px; margin-bottom: 8px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .inline-form { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+    label { display: grid; gap: 6px; font-size: 13px; color: #cbd5e1; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #6ee7b7;
+    }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); }
+    .actions-cell { display: flex; gap: 6px; flex-wrap: wrap; }
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .status[data-type="ok"] { border-color: var(--accent); color: #6ee7b7; }
+    .status[data-type="error"] { border-color: var(--danger); color: #fca5a5; }
+    .helper-links { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+    .helper-links a { color: var(--accent-hover); text-decoration: none; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="nav">
-      <div class="logo">VendorCredit<span style="color:#fff;">AI</span></div>
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="clientTab" role="tab" aria-selected="true">Client Portal &amp; Audit Agent</button>
-        <button type="button" class="tab-btn" data-tab="adminTab" role="tab" aria-selected="false">Admin HITL Hub</button>
+    <header class="top">
+      <a class="brand" href="index.html">VendorCredit<span>AI</span></a>
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="client">Client Portal</button>
+        <button type="button" class="tab" data-tab="admin">Admin HITL Queue</button>
+        <a class="tab" href="index.html">Back to Offers</a>
       </div>
-    </div>
+    </header>
 
-    <!-- Shared Error Diagnostics Banner -->
-    <div id="errorPrompt" class="error-banner hidden" role="alert">
-      <div class="error-head">
-        <div>
-          <strong id="errorTitle">Request Failed</strong>
-          <div id="errorMeta" class="error-meta"></div>
+    <!-- CLIENT PANEL -->
+    <section data-panel="client">
+      <div id="clientLoginBox" class="card">
+        <h1>Payment-Locked Client Access</h1>
+        <p class="muted">
+          Enter the email and access key issued after your Wise payment clears in <code>PaidClients</code>.
+        </p>
+        <form id="clientLoginForm" class="inline-form">
+          <input type="email" id="clientEmail" required placeholder="buyer@company.com" autocomplete="email" />
+          <input type="text" id="clientAccessKey" required placeholder="VCA-JM-1001" autocomplete="off" />
+          <button type="submit" class="btn">Unlock Portal</button>
+        </form>
+        <div id="clientLoginStatus" class="status" role="status"></div>
+        <div class="helper-links">
+          <a href="index.html#offers">Need a plan? View Wise payment options</a>
+          <a href="https://app.notion.com/p/43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" rel="noopener noreferrer">Review Security, NDA &amp; LOA</a>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-sm btn-muted" id="copyDiagBtn">Copy Log</button>
-          <button type="button" class="btn btn-sm btn-muted" id="dismissErrorBtn">Dismiss</button>
+      </div>
+
+      <div id="clientWorkspace" hidden>
+        <div class="card row-between">
+          <div>
+            <h2>Active Recovery Workspace</h2>
+            <span id="activeClientBadge" class="pill">Locked</span>
+          </div>
+          <button type="button" id="lockPortalBtn" class="btn ghost sm">Lock Session</button>
         </div>
-      </div>
-      <p id="errorMessage" class="error-msg"></p>
-      <pre id="errorRaw" class="error-raw hidden"></pre>
-    </div>
 
-    <div id="clientTab" role="tabpanel">
-      <div class="card">
-        <h3>Client Workspace &amp; Authorized Recovery Email</h3>
-        <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Provide your restricted AP recovery alias (e.g., ap-recovery@yourcompany.com) so our HITL agent can submit verified claims to your suppliers.</p>
-        <label for="clientCompany">Company Name</label>
-        <input id="clientCompany" type="text" placeholder="Your Company Name (e.g., Tropical Distributors Ltd)" />
-        <label for="clientAlias">Authorized Recovery Email Alias</label>
-        <input id="clientAlias" type="email" placeholder="Authorized Recovery Email Alias (e.g., ap-recovery@company.com)" />
-        <button type="button" class="btn btn-sm" id="saveProfileBtn" onclick="saveClientProfile()">Save Workspace Info</button>
-        <span id="profileStatus" class="status-msg" aria-live="polite"></span>
-      </div>
-
-      <div class="card">
-        <h3>AI Accounting Agent (Upload CSV Ledgers or PDF Invoices)</h3>
-        <p style="font-size:13px; color:#94a3b8; margin-bottom:12px;">Scans 100% locally in your browser for duplicate invoices, overpayments, and unapplied credit memos before queueing claims.</p>
-        <label for="auditFiles">Ledger / Invoice Files (.csv, .pdf)</label>
-        <input type="file" id="auditFiles" accept=".csv,.pdf" multiple />
-        <div id="scanSummary" class="hidden" style="margin-top:16px; padding:14px; background:#064e3b44; border:1px solid #059669; border-radius:10px;">
-          <strong style="color:#34d399; font-size:18px;" id="totalRecoverable">$0.00 Recoverable Found</strong>
-          <div style="overflow-x:auto;">
+        <div class="card">
+          <h2>1. Local Browser CSV Audit</h2>
+          <p class="muted">Runs locally in your browser before any claim is submitted.</p>
+          <div class="inline-form">
+            <input type="file" id="csvInput" accept=".csv,text/csv" />
+          </div>
+          <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Vendor</th><th>Ref #</th><th>Accounting Finding</th><th>Amount</th><th>Action</th></tr>
+                <tr>
+                  <th>Vendor</th>
+                  <th>Ref #</th>
+                  <th>Discrepancy</th>
+                  <th>Amount</th>
+                  <th>Action</th>
+                </tr>
               </thead>
-              <tbody id="auditResultsBody"></tbody>
+              <tbody id="findingsBody"></tbody>
             </table>
           </div>
         </div>
-      </div>
-    </div>
 
-    <div id="adminTab" class="hidden" role="tabpanel">
-      <div id="adminLock" class="card">
-        <h3>Admin Command Center</h3>
-        <p style="font-size:13px; color:#94a3b8; margin-bottom:8px;">Authenticated server-side via Google Apps Script HMAC session token.</p>
-        <label for="adminPassInput">Admin Password</label>
-        <input type="password" id="adminPassInput" autocomplete="current-password" placeholder="Enter Admin Password" />
-        <button type="button" class="btn" onclick="unlockAdmin()">Unlock HITL Hub</button>
-        <span id="adminStatus" class="status-msg" aria-live="polite"></span>
-      </div>
-
-      <div id="adminDashboard" class="hidden">
         <div class="card">
-          <div class="admin-head">
-            <h3 style="margin-bottom:0;">Admin Session &amp; Queue Controls</h3>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm btn-muted" onclick="loadAdminClaims()">Refresh Queue</button>
-              <button type="button" class="btn btn-sm btn-danger" onclick="logoutAdmin()">Sign Out &amp; Lock</button>
-              <span id="keyStatus" class="status-msg" aria-live="polite"></span>
+          <h2>2. Submit Claim for HITL Approval</h2>
+          <p class="muted">
+            Claims are sent from <code>ap@vendorcreditai.online</code> with your restricted AP recovery alias set as Reply-To and CC.
+          </p>
+          <form id="claimForm">
+            <div class="grid-2">
+              <label>
+                Restricted AP Recovery Alias (Reply-To / CC)
+                <input type="email" id="claimAlias" required placeholder="ap-recovery@yourcompany.com" />
+              </label>
+              <label>
+                Vendor Name
+                <input type="text" id="claimVendor" required placeholder="Global Supply Co" />
+              </label>
+              <label>
+                Invoice / Credit Ref #
+                <input type="text" id="claimRef" required placeholder="INV-10482" />
+              </label>
+              <label>
+                Issue Type
+                <select id="claimType">
+                  <option value="Duplicate Payment">Duplicate Payment</option>
+                  <option value="Unapplied Credit">Unapplied Credit</option>
+                  <option value="Unit Price Overcharge">Unit Price Overcharge</option>
+                </select>
+              </label>
+              <label>
+                Estimated Credit (USD)
+                <input type="number" id="claimAmount" step="0.01" min="0" required placeholder="4620.00" />
+              </label>
             </div>
-          </div>
-          <p style="font-size:13px; color:#94a3b8;">Your Make webhook API key is stored securely on the server in Apps Script Script Properties—never in this browser.</p>
-        </div>
-
-        <div class="card">
-          <h3>Manual Claim Trigger (Sends to Make AI Agent)</h3>
-          <label for="mCompany">Client Company Name</label>
-          <input id="mCompany" type="text" placeholder="Client Company Name" />
-          <label for="mVendor">Supplier Name</label>
-          <input id="mVendor" type="text" placeholder="Supplier Name" />
-          <label for="mVendorEmail">Supplier AR Email</label>
-          <input id="mVendorEmail" type="email" placeholder="Supplier AR Email" />
-          <label for="mInvoice">Invoice / Credit Memo #</label>
-          <input id="mInvoice" type="text" placeholder="Invoice / Credit Memo #" />
-          <label for="mAmount">Claim Amount (USD)</label>
-          <input id="mAmount" type="number" step="0.01" min="0" placeholder="Claim Amount (USD)" />
-          <label for="mReason">Discrepancy Reason</label>
-          <input id="mReason" type="text" placeholder="Discrepancy Reason (e.g., Duplicate Payment)" />
-          <button type="button" class="btn" onclick="triggerMakeDraft()">Generate AI Draft &amp; Send HITL Alert</button>
-          <span id="manualStatus" class="status-msg" aria-live="polite"></span>
-        </div>
-
-        <div class="card">
-          <h3>Pending HITL Approval Queue</h3>
-          <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Verify the invoice math below and tap Approve &amp; Send to fire the supplier claim via Make + Brevo.</p>
-          <div style="overflow-x:auto;">
-            <div id="localQueueList">Loading queue...</div>
-          </div>
+            <label style="margin-top: 12px;">
+              Supporting Notes
+              <textarea id="claimNotes" placeholder="Include PO number, statement date, or remittance details."></textarea>
+            </label>
+            <div class="inline-form">
+              <button type="submit" class="btn">Queue Claim for Review</button>
+            </div>
+          </form>
+          <div id="claimStatus" class="status" role="status"></div>
         </div>
       </div>
-    </div>
+    </section>
+
+    <!-- ADMIN PANEL -->
+    <section data-panel="admin" hidden>
+      <div class="card">
+        <h1>Admin HITL Queue</h1>
+        <p class="muted">Authenticate with your Apps Script <code>ADMIN_PASSCODE</code> to review and approve claims.</p>
+        <form id="adminLoginForm" class="inline-form">
+          <input type="password" id="adminPasscode" required placeholder="Admin passcode" />
+          <button type="submit" class="btn">Load Queue</button>
+        </form>
+        <div id="adminStatus" class="status" role="status"></div>
+      </div>
+
+      <div id="adminQueueSection" class="card" hidden>
+        <div class="row-between">
+          <h2>Submitted Claims</h2>
+          <button type="button" id="refreshClaimsBtn" class="btn ghost sm">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Claim ID</th>
+                <th>Client</th>
+                <th>Vendor</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody id="adminClaimsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </div>
 
-  <script>
-    function switchTab(tabId, btnEl) {
-      document.getElementById('clientTab').classList.toggle('hidden', tabId !== 'clientTab');
-      document.getElementById('adminTab').classList.toggle('hidden', tabId !== 'adminTab');
-
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        const isActive = btn === btnEl;
-        btn.classList.toggle('active', isActive);
-        btn.setAttribute('aria-selected', String(isActive));
-      });
-
-      if (tabId === 'adminTab' && typeof syncAdminUI === 'function') {
-        syncAdminUI();
-      }
-    }
-
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab, btn));
-    });
-
-    window.addEventListener('error', function (e) {
-      if (typeof showErrorPrompt === 'function') {
-        showErrorPrompt({
-          stage: 'browser_js',
-          code: 'UNCAUGHT_ERROR',
-          error: (e.message || e.type) + ' @ line ' + (e.lineno || '?')
-        });
-      }
-    });
-  </script>
   <script src="app.js"></script>
 </body>
 </html>
