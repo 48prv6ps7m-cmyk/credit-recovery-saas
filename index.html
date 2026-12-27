@@ -59,11 +59,7 @@
       font-size: 14px;
     }
     .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-    .btn-ghost {
-      background: var(--card);
-      color: var(--text);
-      border-color: #334155;
-    }
+    .btn-ghost { background: var(--card); color: var(--text); border-color: #334155; }
     .btn-ghost:hover { background: #1e293b; border-color: #475569; }
     .btn-sm { padding: 7px 12px; font-size: 12px; }
 
@@ -124,7 +120,7 @@
     }
     .section-head p { color: var(--muted); font-size: 13px; }
 
-    /* Sample filter & table */
+    /* Sample table */
     .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .filter-btn {
       background: var(--bg);
@@ -151,7 +147,7 @@
       color: #e2e8f0;
     }
 
-    /* Pricing (2x2 on desktop, stacked on mobile) */
+    /* Pricing */
     .pricing-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -188,7 +184,6 @@
       font-size: 13px;
       color: #cbd5e1;
     }
-
     .toast {
       position: fixed;
       bottom: 18px;
@@ -225,7 +220,7 @@
         <a href="#sample">Sample Audit</a>
         <a href="#offers">Offers &amp; Pricing</a>
         <a href="https://app.notion.com/p/43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" rel="noopener noreferrer">Security &amp; NDA</a>
-                <a class="btn btn-sm" href="portal.html">Client Portal</a>
+        <a class="btn btn-sm" href="portal.html">Client Portal</a>
       </nav>
     </header>
 
@@ -236,22 +231,13 @@
         Scan ledgers locally in your browser for duplicate payments, overbilled unit prices, and unapplied credit memos—then route verified claims through human review before any supplier outreach is sent.
       </p>
       <div class="hero-actions">
-        <a class="btn" href="#offers">View Offers &amp; Checkout</a>
+        <a class="btn" href="#offers">View Offers &amp; Wise Checkout</a>
         <a class="btn btn-ghost" href="portal.html">Launch Portal &amp; Audit Agent</a>
       </div>
       <div class="metrics">
-        <div class="metric">
-          <strong>$14,820</strong>
-          <span>Sample recoverable balance</span>
-        </div>
-        <div class="metric">
-          <strong>100% Local</strong>
-          <span>CSV/PDF scan runs in browser</span>
-        </div>
-        <div class="metric">
-          <strong>Human-Gated</strong>
-          <span>No claim sends without approval</span>
-        </div>
+        <div class="metric"><strong>$14,820</strong><span>Sample recoverable balance</span></div>
+        <div class="metric"><strong>100% Local</strong><span>CSV scan runs in browser</span></div>
+        <div class="metric"><strong>Key-Gated</strong><span>Portal unlocks after payment</span></div>
       </div>
     </section>
 
@@ -268,17 +254,10 @@
           <button class="filter-btn" data-filter="credit" type="button">Unapplied Credit</button>
         </div>
       </div>
-
       <div class="table-wrap">
         <table>
           <thead>
-            <tr>
-              <th>Vendor</th>
-              <th>Ref #</th>
-              <th>Finding</th>
-              <th>Est. Credit</th>
-              <th>Action</th>
-            </tr>
+            <tr><th>Vendor</th><th>Ref #</th><th>Finding</th><th>Est. Credit</th><th>Action</th></tr>
           </thead>
           <tbody id="sampleBody"></tbody>
         </table>
@@ -288,8 +267,8 @@
     <section id="offers" class="section">
       <div class="section-head">
         <div>
-          <h2>Offers &amp; Pricing</h2>
-          <p>Start with a one-time audit sprint, lock in monthly or annual recovery, or align fees with recovered credits.</p>
+          <h2>Offers &amp; Pricing (Wise Settlement)</h2>
+          <p>Include your work email in your Wise transfer reference so we can activate your <code>PaidClients</code> portal key.</p>
         </div>
       </div>
 
@@ -302,11 +281,11 @@
             <ul>
               <li>Ledger review for duplicates and billing errors</li>
               <li>Prioritized credit recovery findings report</li>
-              <li>Portal access to prepare claim drafts</li>
+              <li>Key-gated portal access to prepare claim drafts</li>
             </ul>
           </div>
-          <a class="btn btn-ghost pay-link" href="REPLACE_WITH_SPRINT_PAYMENT_LINK" data-plan="AP Recovery Sprint" target="_blank" rel="noopener noreferrer">
-            Pay $299 &amp; Start
+          <a class="btn btn-ghost pay-link" href="REPLACE_WITH_WISE_SPRINT_LINK" data-plan="AP Recovery Sprint ($299)" target="_blank" rel="noopener noreferrer">
+            Pay $299 via Wise
           </a>
         </article>
 
@@ -322,8 +301,8 @@
               <li>Full claim status tracking and audit trail</li>
             </ul>
           </div>
-          <a class="btn pay-link" href="REPLACE_WITH_MONTHLY_850_PAYMENT_LINK" data-plan="Monthly ($850/mo)" target="_blank" rel="noopener noreferrer">
-            Subscribe $850/mo
+          <a class="btn pay-link" href="REPLACE_WITH_WISE_MONTHLY_850_LINK" data-plan="Monthly ($850/mo)" target="_blank" rel="noopener noreferrer">
+            Pay $850/mo via Wise
           </a>
         </article>
 
@@ -339,8 +318,8 @@
               <li>Priority onboarding and dispute support</li>
             </ul>
           </div>
-          <a class="btn pay-link" href="REPLACE_WITH_ANNUAL_8500_PAYMENT_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
-            Start Annual — $8,500/yr
+          <a class="btn pay-link" href="REPLACE_WITH_WISE_ANNUAL_8500_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
+            Pay $8,500/yr via Wise
           </a>
         </article>
 
@@ -355,14 +334,14 @@
               <li>Reconciliation support until credits post</li>
             </ul>
           </div>
-          <a class="btn btn-ghost pay-link" href="REPLACE_WITH_CONTINGENCY_INTAKE_LINK" data-plan="Contingency Recovery" target="_blank" rel="noopener noreferrer">
-            Request 12% Contingency
+          <a class="btn btn-ghost pay-link" href="REPLACE_WITH_WISE_CONTINGENCY_LINK" data-plan="Contingency Recovery (12%)" target="_blank" rel="noopener noreferrer">
+            Request 12% Terms via Wise
           </a>
         </article>
       </div>
 
       <div class="nda-callout">
-        <span><strong>Zero-retention security &amp; Limited Letter of Authorization:</strong> Success fees are invoiced only after credits or refunds post directly to your account.</span>
+        <span><strong>Zero-retention security &amp; Limited Letter of Authorization:</strong> Portal access keys are issued after Wise settlement; success fees are invoiced only after credits post directly to your account.</span>
         <a class="btn btn-sm btn-ghost" href="https://app.notion.com/p/43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" rel="noopener noreferrer">
           Review Mutual NDA &amp; LOA
         </a>
@@ -395,7 +374,7 @@
       toast.textContent = msg;
       toast.style.display = "block";
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { toast.style.display = "none"; }, 3000);
+      showToast._t = setTimeout(() => { toast.style.display = "none"; }, 3200);
     }
 
     function renderSamples(filter) {
@@ -424,7 +403,7 @@
         const href = link.getAttribute("href") || "";
         if (href.startsWith("REPLACE_WITH_")) {
           e.preventDefault();
-          showToast(`Add your checkout URL for "${link.dataset.plan}" before publishing.`);
+          showToast(`Add your Wise payment link for "${link.dataset.plan}" before publishing.`);
         }
       });
     });
