@@ -3,276 +3,116 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VendorCredit AI — Automated Supplier Credit Recovery</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #020617; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; padding-bottom: 60px; }
-    .container { max-width: 900px; margin: 0 auto; padding: 0 20px; }
-    header { border-bottom: 1px solid #1e293b; padding: 16px 0; margin-bottom: 24px; }
-    .nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-    .logo { font-size: 20px; font-weight: 800; color: #34d399; }
-    .logo span { color: #ffffff; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-    .tab-btn { background: #0f172a; color: #94a3b8; border: 1px solid #1e293b; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
-    .tab-btn.active { background: #10b981; color: #020617; border-color: #10b981; }
-    .badge { font-size: 12px; background: #0f172a; color: #6ee7b7; padding: 5px 12px; border-radius: 99px; border: 1px solid #065f46; display: inline-block; margin-bottom: 14px; }
-    .js-pill { font-size: 11px; color: #94a3b8; background: #0f172a; border: 1px solid #1e293b; padding: 4px 10px; border-radius: 99px; }
-    .hero { text-align: center; margin-bottom: 28px; }
-    h1 { font-size: 30px; font-weight: 800; line-height: 1.2; margin-bottom: 12px; }
-    h1 span { color: #34d399; }
-    h3 { margin-bottom: 10px; }
-    .subtitle { color: #94a3b8; font-size: 15px; max-width: 650px; margin: 0 auto 24px; }
-    .upload-box { background: #0f172a; border: 2px dashed #334155; border-radius: 16px; padding: 28px 20px; text-align: center; }
-    .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 20px; margin-top: 18px; }
-    label { display: block; font-size: 12px; color: #94a3b8; margin-top: 8px; }
-    input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="file"] {
-      width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: #fff; margin: 6px 0 12px; font-size: 14px;
-    }
-    .btn { display: inline-block; background: #10b981; color: #020617; font-weight: 700; padding: 12px 20px; border-radius: 10px; text-decoration: none; cursor: pointer; border: none; font-size: 14px; }
-    .btn:hover { background: #34d399; }
-    .btn-sm { padding: 8px 12px; font-size: 12px; }
-    .btn-dark { background: #1e293b; color: #ffffff; width: 100%; text-align: center; border: 1px solid #334155; }
-    .btn-muted { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
-    .btn-full { width: 100%; text-align: center; }
-    .hint { font-size: 12px; color: #64748b; margin-top: 10px; }
-    .demo-btn { background: none; border: none; color: #34d399; text-decoration: underline; font-size: 13px; margin-top: 14px; cursor: pointer; }
-    .hidden { display: none; }
-    .status-msg { font-size: 12px; color: #34d399; margin-top: 8px; display: block; }
-    .summary-card { background: #064e3b44; border: 1px solid #059669; border-radius: 16px; padding: 20px; margin: 24px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
-    .total-amt { font-size: 32px; font-weight: 800; color: #ffffff; }
-    .table-box { background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; overflow: hidden; margin-bottom: 32px; }
-    .table-head { padding: 14px 20px; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
-    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
-    th { background: #1e293b; color: #94a3b8; font-size: 11px; text-transform: uppercase; padding: 10px 12px; }
-    td { padding: 12px; border-bottom: 1px solid #1e293b; }
-    .amt-col { text-align: right; font-weight: 700; color: #34d399; }
-    .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 20px; }
-    .plan-card { background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; }
-    .plan-featured { border: 2px solid #10b981; position: relative; }
-    .save-tag { position: absolute; top: -12px; right: 18px; background: #10b981; color: #020617; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 99px; }
-    .price { font-size: 30px; font-weight: 800; margin: 8px 0 4px; }
-    .price span { font-size: 14px; font-weight: 400; color: #94a3b8; }
-    .fee { color: #34d399; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
-    ul { list-style: none; margin-bottom: 20px; font-size: 13px; color: #cbd5e1; }
-    li { margin-bottom: 8px; }
-    .admin-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
-  </style>
+  <title>VendorCredit AI — Claims Portal</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-
-  <header>
-    <div class="container nav">
-      <div class="logo">VendorCredit<span>AI</span></div>
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="landingTab" role="tab" aria-selected="true" onclick="vcSwitchTab('landingTab', this)">Free Scan &amp; Pricing</button>
-        <button type="button" class="tab-btn" data-tab="clientTab" role="tab" aria-selected="false" onclick="vcSwitchTab('clientTab', this)">Client Portal</button>
-        <button type="button" class="tab-btn" data-tab="adminTab" role="tab" aria-selected="false" onclick="vcSwitchTab('adminTab', this)">Admin HITL Hub</button>
-      </div>
-      <span id="jsLoadStatus" class="js-pill">Checking app.js...</span>
-    </div>
+  <header class="topbar">
+    <div class="brand">VendorCredit AI</div>
+    <nav class="nav">
+      <button id="tabClient" class="tab active" type="button">Client Dashboard</button>
+      <button id="tabAdmin" class="tab" type="button">Admin Dashboard</button>
+    </nav>
   </header>
 
   <main class="container">
-    <!-- TAB 1: PUBLIC LANDING PAGE & SCANNER -->
-    <div id="landingTab" role="tabpanel">
-      <div class="hero">
-        <div class="badge">100% Local Browser Scan • Zero Data Uploaded</div>
-        <h1>Find <span>$10,000+</span> in Unclaimed Supplier Credits in 10 Seconds</h1>
-        <p class="subtitle">Upload your Accounts Payable CSV ledger. Our engine scans locally inside your browser for duplicate payments, unapplied credit memos, and billing overcharges—without your data ever leaving your device.</p>
-      </div>
-
-      <div class="upload-box">
-        <input type="file" id="csvFile" accept=".csv" class="hidden" />
-        <label for="csvFile" class="btn" style="display:inline-block; color:#020617; margin:0;">Select Accounts Payable CSV File</label>
-        <div class="hint">Columns: Vendor, Invoice, Amount, Type</div>
+    <!-- Shared Error / Diagnostics Prompt -->
+    <div id="errorPrompt" class="error-banner hidden" role="alert">
+      <div class="error-head">
         <div>
-          <button type="button" class="demo-btn" onclick="runDemoData()">
-            No CSV handy? Tap here to test with a Sample Distributor Ledger
-          </button>
+          <strong id="errorTitle">Request Failed</strong>
+          <div id="errorMeta" class="error-meta"></div>
+        </div>
+        <div class="actions">
+          <button id="copyDiagBtn" class="btn sm" type="button">Copy Log</button>
+          <button id="dismissErrorBtn" class="btn sm" type="button">Dismiss</button>
         </div>
       </div>
+      <p id="errorMessage" class="error-msg"></p>
+      <pre id="errorRaw" class="error-raw hidden"></pre>
+    </div>
 
-      <div id="resultsSection" class="hidden">
-        <div class="summary-card">
+    <!-- Client Dashboard -->
+    <section id="clientView" class="card">
+      <h1>Submit a Credit Claim</h1>
+      <p class="subtitle">Flag an invoice discrepancy for AP credit recovery review.</p>
+      <form id="claimForm" class="form-grid" novalidate>
+        <label>Your Company *
+          <input type="text" name="company" required placeholder="Acme Retail Ltd" />
+        </label>
+        <label>Vendor Name *
+          <input type="text" name="vendor" required placeholder="Global Supply Co" />
+        </label>
+        <label>Vendor AP Email *
+          <input type="email" name="vendorEmail" required placeholder="ar@vendor.com" />
+        </label>
+        <label>Invoice / Reference # *
+          <input type="text" name="invoice" required placeholder="INV-10482" />
+        </label>
+        <label>Currency *
+          <select name="currency">
+            <option value="USD">USD</option>
+            <option value="JMD">JMD</option>
+            <option value="EUR">EUR</option>
+            <option value="GBP">GBP</option>
+          </select>
+        </label>
+        <label>Amount *
+          <input type="number" name="amount" step="0.01" min="0.01" required placeholder="250.00" />
+        </label>
+        <label class="full">Discrepancy Reason *
+          <textarea name="reason" rows="3" required placeholder="Overcharged on unit price / short shipment..."></textarea>
+        </label>
+        <div class="full">
+          <button type="submit" class="btn primary">Submit Claim</button>
+        </div>
+      </form>
+      <div id="clientStatus" class="status" role="status"></div>
+    </section>
+
+    <!-- Admin Dashboard -->
+    <section id="adminView" class="card hidden">
+      <div id="adminLoginBox">
+        <h1>Admin Sign In</h1>
+        <p class="subtitle">Authenticated server-side via Google Apps Script.</p>
+        <form id="adminLoginForm" class="inline-form">
+          <input type="password" id="adminPasscode" required placeholder="Enter admin passcode" />
+          <button type="submit" class="btn primary">Sign In</button>
+        </form>
+        <div id="adminLoginStatus" class="status" role="status"></div>
+      </div>
+
+      <div id="adminPanel" class="hidden">
+        <div class="panel-header">
           <div>
-            <div style="font-size:12px; color:#34d399; font-weight:700; text-transform:uppercase;">Recoverable Credits Detected</div>
-            <div id="totalFound" class="total-amt">$0.00</div>
-            <div id="issueCount" style="font-size:13px; color:#cbd5e1;">Across 0 flagged vendor discrepancies</div>
+            <h1>Claims Queue</h1>
+            <p class="subtitle">Review, approve (sends via Make + Brevo), or reject claims.</p>
           </div>
-          <a href="#pricing" class="btn">Unlock Full Report →</a>
-        </div>
-
-        <div class="table-box">
-          <div class="table-head">
-            <span>Audit Preview (Vendor Names Masked)</span>
-            <span style="color:#fbbf24;">🔒 Locked Preview</span>
-          </div>
-          <div style="overflow-x:auto;">
-            <table>
-              <thead>
-                <tr>
-                  <th>Supplier</th>
-                  <th>Invoice #</th>
-                  <th>Discrepancy</th>
-                  <th style="text-align:right;">Amount</th>
-                </tr>
-              </thead>
-              <tbody id="findingsTable"></tbody>
-            </table>
+          <div class="actions">
+            <button id="refreshClaimsBtn" class="btn" type="button">Refresh</button>
+            <button id="adminLogoutBtn" class="btn danger" type="button">Sign Out</button>
           </div>
         </div>
-
-        <div id="pricing">
-          <h2 style="text-align:center; font-size:22px; margin-bottom:6px;">Choose Your Recovery Plan</h2>
-          <p style="text-align:center; color:#94a3b8; font-size:14px;">Unlock the unredacted report + our AI agent contacts your suppliers to recover your funds.</p>
-
-          <div class="pricing-grid">
-            <div class="plan-card">
-              <div>
-                <div style="color:#94a3b8; font-weight:600; font-size:14px;">Monthly Plan</div>
-                <div class="price">$850 <span>/ month</span></div>
-                <div class="fee">+ 10% of recovered credits</div>
-                <ul>
-                  <li>✓ Full unmasked supplier &amp; invoice audit report</li>
-                  <li>✓ Unlimited monthly CSV ledger scans</li>
-                  <li>✓ Automated AI supplier claim emails</li>
-                  <li>✓ Cancel anytime</li>
-                </ul>
-              </div>
-              <a href="https://wise.com/pay/r/bHTLkaQR8IkxGWA" target="_blank" rel="noopener noreferrer" class="btn btn-dark">Start Monthly ($850)</a>
-            </div>
-
-            <div class="plan-card plan-featured">
-              <span class="save-tag">SAVE $1,700 + LOWER FEE</span>
-              <div>
-                <div style="color:#34d399; font-weight:600; font-size:14px;">Annual Plan (2 Months Free)</div>
-                <div class="price">$8,500 <span>/ year</span></div>
-                <div class="fee">+ 7.5% of recovered credits (Save 2.5%)</div>
-                <ul>
-                  <li>✓ Everything in Monthly (equivalent to $708/mo)</li>
-                  <li>✓ Reduced 7.5% recovery success fee</li>
-                  <li>✓ Priority AI vendor follow-up &amp; dispute drafting</li>
-                  <li>✓ Covered 100% if first audit exceeds $8,500</li>
-                </ul>
-              </div>
-              <a href="https://wise.com/pay/r/Gfgg0J6Wh3hAIjw" target="_blank" rel="noopener noreferrer" class="btn btn-full">Start Annual ($8,500/yr)</a>
-            </div>
-          </div>
+        <div id="adminStatus" class="status" role="status"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Claim ID</th>
+                <th>Company / Vendor</th>
+                <th>Invoice</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="claimsTableBody"></tbody>
+          </table>
         </div>
       </div>
-    </div>
-
-    <!-- TAB 2: CLIENT PORTAL -->
-    <div id="clientTab" class="hidden" role="tabpanel">
-      <div class="card">
-        <h3>Client Workspace &amp; Authorized Recovery Email</h3>
-        <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Provide your restricted AP recovery alias (e.g., ap-recovery@yourcompany.com) so our HITL agent can submit verified claims to your suppliers.</p>
-        <label for="clientCompany">Company Name</label>
-        <input id="clientCompany" type="text" placeholder="Your Company Name (e.g., Tropical Distributors Ltd)" />
-        <label for="clientAlias">Authorized Recovery Email Alias</label>
-        <input id="clientAlias" type="email" placeholder="ap-recovery@company.com" />
-        <button type="button" class="btn btn-sm" onclick="saveClientProfile()">Save Workspace Info</button>
-        <span id="profileStatus" class="status-msg" aria-live="polite"></span>
-      </div>
-
-      <div class="card">
-        <h3>AI Accounting Agent (CSV Ledgers or PDF Invoices)</h3>
-        <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Scans locally in your browser before queueing claims to Make.</p>
-        <label for="auditFiles">Ledger / Invoice Files (.csv, .pdf)</label>
-        <input id="auditFiles" type="file" accept=".csv,.pdf" multiple />
-        <label for="defaultVendorEmail">Default Supplier AR Email (used when queueing a claim)</label>
-        <input id="defaultVendorEmail" type="email" placeholder="ar@supplier.com" />
-        <div id="scanSummary" class="hidden" style="margin-top:16px; padding:14px; background:#064e3b44; border:1px solid #059669; border-radius:10px;">
-          <strong style="color:#34d399; font-size:16px;" id="totalRecoverable">$0.00 Recoverable Found</strong>
-          <div style="overflow-x:auto;">
-            <table>
-              <thead>
-                <tr><th>Vendor</th><th>Ref #</th><th>Finding</th><th>Amount</th><th>Action</th></tr>
-              </thead>
-              <tbody id="auditResultsBody"></tbody>
-            </table>
-          </div>
-        </div>
-        <span id="clientQueueStatus" class="status-msg" aria-live="polite"></span>
-      </div>
-    </div>
-
-    <!-- TAB 3: ADMIN HITL HUB -->
-    <div id="adminTab" class="hidden" role="tabpanel">
-      <div id="adminLock" class="card">
-        <h3>Admin Command Center</h3>
-        <label for="adminPassInput">Admin Passphrase</label>
-        <input type="password" id="adminPassInput" autocomplete="current-password" placeholder="Enter Admin Passphrase" />
-        <button type="button" class="btn" onclick="unlockAdmin()">Unlock HITL Hub</button>
-        <span id="adminStatus" class="status-msg" aria-live="polite"></span>
-      </div>
-
-      <div id="adminDashboard" class="hidden">
-        <div class="card">
-          <div class="admin-head">
-            <h3 style="margin-bottom:0;">Make API Key (On-Page, No Popups)</h3>
-            <button type="button" class="btn btn-sm btn-muted" onclick="clearStoredMakeKey()">Clear Key</button>
-          </div>
-          <label for="makeKeyInput">Paste your rotated Make Webhook API Key</label>
-          <input id="makeKeyInput" type="password" placeholder="Paste Make x-make-apikey here" />
-          <button type="button" class="btn btn-sm" onclick="saveMakeKeyFromInput()">Save Key on This iPhone</button>
-          <span id="keyStatus" class="status-msg" aria-live="polite"></span>
-        </div>
-
-        <div class="card">
-          <h3>Manual Claim Trigger (Sends to Make AI Agent)</h3>
-          <label for="mCompany">Client Company Name</label>
-          <input id="mCompany" type="text" placeholder="Client Company Name" />
-          <label for="mVendor">Supplier Name</label>
-          <input id="mVendor" type="text" placeholder="Supplier Name" />
-          <label for="mVendorEmail">Supplier AR Email</label>
-          <input id="mVendorEmail" type="email" placeholder="ar@supplier.com" />
-          <label for="mInvoice">Invoice / Credit Memo #</label>
-          <input id="mInvoice" type="text" placeholder="Invoice / Credit Memo #" />
-          <label for="mAmount">Claim Amount (USD)</label>
-          <input id="mAmount" type="number" step="0.01" min="0" placeholder="0.00" />
-          <label for="mReason">Discrepancy Reason</label>
-          <input id="mReason" type="text" placeholder="Duplicate Payment / Unapplied Credit" />
-          <button type="button" class="btn" onclick="triggerMakeDraft()">Generate AI Draft &amp; Queue Claim</button>
-          <span id="manualStatus" class="status-msg" aria-live="polite"></span>
-        </div>
-
-        <div class="card">
-          <h3>Pending HITL Approval Queue</h3>
-          <p style="font-size:13px; color:#94a3b8; margin-bottom:10px;">Tap Approve &amp; Send to fire the supplier claim via Make + Brevo.</p>
-          <div id="localQueueList">No claims queued in this browser session yet.</div>
-          <span id="queueActionStatus" class="status-msg" aria-live="polite"></span>
-        </div>
-      </div>
-    </div>
+    </section>
   </main>
 
-  <footer style="text-align:center; padding:40px 20px 10px; border-top:1px solid #1e293b; margin-top:60px;">
-    <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Security-NDA-Authorization-43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" rel="noopener noreferrer" style="color:#64748b; font-size:12px; text-decoration:underline;">
-      Security, Mutual NDA &amp; Supplier Recovery LOA Terms
-    </a>
-  </footer>
-
-  <script>
-    function vcSwitchTab(tabId, btnEl) {
-      ["landingTab", "clientTab", "adminTab"].forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) el.classList.toggle("hidden", id !== tabId);
-      });
-      document.querySelectorAll(".tab-btn").forEach(function (btn) {
-        var active = btn === btnEl;
-        btn.classList.toggle("active", active);
-        btn.setAttribute("aria-selected", String(active));
-      });
-    }
-    window.addEventListener("DOMContentLoaded", function () {
-      var pill = document.getElementById("jsLoadStatus");
-      if (pill && pill.textContent === "Checking app.js...") {
-        pill.textContent = "app.js missing/error";
-        pill.style.color = "#f87171";
-      }
-    });
-  </script>
-  <script src="app.js" onload="(function(){var p=document.getElementById('jsLoadStatus');if(p){p.textContent='app.js ready';p.style.color='#34d399';}})()" onerror="(function(){var p=document.getElementById('jsLoadStatus');if(p){p.textContent='app.js failed';p.style.color='#f87171';}})()"></script>
+  <script src="app.js"></script>
 </body>
 </html>
