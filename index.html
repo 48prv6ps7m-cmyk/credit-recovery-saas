@@ -149,10 +149,10 @@
       color: #e2e8f0;
     }
 
-    /* Pricing */
+    /* Pricing (2x2 on desktop, stacked on mobile) */
     .pricing-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 14px;
     }
     .plan {
@@ -168,18 +168,10 @@
     .plan.featured { border-color: var(--accent); box-shadow: 0 0 0 1px #10b98133; }
     .price { font-size: 26px; font-weight: 800; margin: 8px 0 4px; }
     .price small { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .plan-sub { font-size: 12px; color: var(--accent-hover); font-weight: 600; margin-bottom: 6px; }
     .plan ul { list-style: none; font-size: 13px; color: #cbd5e1; display: grid; gap: 6px; margin-top: 8px; }
     .plan li::before { content: "✓ "; color: var(--accent-hover); font-weight: 700; }
 
-    .note {
-      margin-top: 14px;
-      font-size: 12px;
-      color: var(--muted);
-      background: var(--bg);
-      border: 1px dashed #334155;
-      border-radius: 10px;
-      padding: 12px;
-    }
     .toast {
       position: fixed;
       bottom: 18px;
@@ -220,10 +212,10 @@
     </header>
 
     <section class="hero">
-      <span class="pill">AP Credit Recovery • HITL Approval Workflow</span>
+      <span class="pill">AP Credit Recovery • Human-Reviewed Workflow</span>
       <h1>Turn AP invoice discrepancies into recovered vendor credits.</h1>
       <p class="lead">
-        Scan ledgers locally in your browser for duplicate payments, overbilled unit prices, and unapplied credit memos—then route verified claims through human-in-the-loop approval before outreach.
+        Scan ledgers locally in your browser for duplicate payments, overbilled unit prices, and unapplied credit memos—then route verified claims through human review before any supplier outreach is sent.
       </p>
       <div class="hero-actions">
         <a class="btn" href="#offers">View Offers &amp; Checkout</a>
@@ -239,7 +231,7 @@
           <span>CSV/PDF scan runs in browser</span>
         </div>
         <div class="metric">
-          <strong>HITL Gated</strong>
+          <strong>Human-Gated</strong>
           <span>No claim sends without approval</span>
         </div>
       </div>
@@ -278,8 +270,8 @@
     <section id="offers" class="section">
       <div class="section-head">
         <div>
-          <h2>Offers &amp; Payment Links</h2>
-          <p>Swap the <code>data-pay-url</code> links below with your live Stripe, Paddle, or invoice checkout URLs.</p>
+          <h2>Offers &amp; Pricing</h2>
+          <p>Start with a one-time audit sprint, lock in monthly or annual recovery, or align fees with recovered credits.</p>
         </div>
       </div>
 
@@ -290,9 +282,9 @@
             <h3>AP Recovery Sprint</h3>
             <div class="price">$299 <small>/ one-time</small></div>
             <ul>
-              <li>Up to 25,000 ledger rows reviewed</li>
-              <li>Duplicate &amp; pricing anomaly report</li>
-              <li>Portal access for claim drafting</li>
+              <li>Ledger review for duplicates and billing errors</li>
+              <li>Prioritized credit recovery findings report</li>
+              <li>Portal access to prepare claim drafts</li>
             </ul>
           </div>
           <a class="btn btn-ghost pay-link" href="REPLACE_WITH_SPRINT_PAYMENT_LINK" data-plan="AP Recovery Sprint" target="_blank" rel="noopener noreferrer">
@@ -304,15 +296,32 @@
           <div>
             <span class="tag">Most Popular</span>
             <h3>HITL Recovery Queue</h3>
-            <div class="price">$790 <small>/ month</small></div>
+            <div class="price">$850 <small>/ month</small></div>
             <ul>
-              <li>Everything in Recovery Sprint</li>
-              <li>Make + Brevo supplier outreach queue</li>
-              <li>Admin HITL approval &amp; audit trail</li>
+              <li>Local browser ledger scanning for discrepancies</li>
+              <li>Human-reviewed supplier outreach and approval queue</li>
+              <li>Full claim status tracking and audit trail</li>
             </ul>
           </div>
-          <a class="btn pay-link" href="REPLACE_WITH_MONTHLY_PAYMENT_LINK" data-plan="HITL Recovery Queue" target="_blank" rel="noopener noreferrer">
-            Subscribe $790/mo
+          <a class="btn pay-link" href="REPLACE_WITH_MONTHLY_850_PAYMENT_LINK" data-plan="Monthly ($850/mo)" target="_blank" rel="noopener noreferrer">
+            Subscribe $850/mo
+          </a>
+        </article>
+
+        <article class="plan featured">
+          <div>
+            <span class="tag">2 Months Off</span>
+            <h3>Annual Recovery Plan</h3>
+            <div class="price">$8,500 <small>/ year</small></div>
+            <div class="plan-sub">7.5% recovery percentage on recovered credits</div>
+            <ul>
+              <li>Everything in the monthly recovery plan</li>
+              <li>Two months off compared to monthly billing</li>
+              <li>Priority onboarding and dispute support</li>
+            </ul>
+          </div>
+          <a class="btn pay-link" href="REPLACE_WITH_ANNUAL_8500_PAYMENT_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
+            Start Annual — $8,500/yr
           </a>
         </article>
 
@@ -320,21 +329,17 @@
           <div>
             <span class="tag">Success-Aligned</span>
             <h3>Contingency Recovery</h3>
-            <div class="price">15% <small>/ recovered credit</small></div>
+            <div class="price">12% <small>/ recovered credit</small></div>
             <ul>
-              <li>For high-volume multi-entity AP teams</li>
-              <li>Dedicated dispute packet preparation</li>
-              <li>Custom ERP / Sheet reconciliation</li>
+              <li>Built for high-volume multi-entity AP teams</li>
+              <li>Evidence packet and credit claim preparation</li>
+              <li>Reconciliation support until credits post</li>
             </ul>
           </div>
           <a class="btn btn-ghost pay-link" href="REPLACE_WITH_CONTINGENCY_INTAKE_LINK" data-plan="Contingency Recovery" target="_blank" rel="noopener noreferrer">
-            Request Contingency Terms
+            Request 12% Contingency
           </a>
         </article>
-      </div>
-
-      <div class="note">
-        <strong>Before going live:</strong> Replace all three <code>REPLACE_WITH_*_PAYMENT_LINK</code> URLs with real HTTPS checkout links, and confirm your payment processor redirects buyers to <code>portal.html</code> after checkout.
       </div>
     </section>
 
