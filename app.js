@@ -1,7 +1,4 @@
 
-
-
-
 /**
  * VendorCredit AI — Client & Admin Portal Controller
  * Sound cent-based accounting, interactive SVG analytics, one-time Supplier Directory,
@@ -432,7 +429,6 @@ async function handleClaimSubmit(e) {
     const data = await postApi(payload);
     setStatus(statusEl, `Claim ${data.claimId} queued for HITL review.`, 'ok');
 
-    // Auto-save supplier into directory if not already present
     const existingIdx = state.suppliers.findIndex((s) => s.vendorName.toLowerCase() === vendor.toLowerCase());
     const supRecord = {
       supplierId: existingIdx >= 0 ? state.suppliers[existingIdx].supplierId : ('SUP-' + Date.now().toString().slice(-6)),
@@ -456,6 +452,15 @@ async function handleClaimSubmit(e) {
 }
 
 /* ---------------- Admin Queue & Provisioning ---------------- */
+
+function setAdminUnlocked(unlocked) {
+  const authBox = $('adminAuthBox');
+  const provSection = $('adminProvisionSection');
+  const queueSection = $('adminQueueSection');
+  if (authBox) authBox.hidden = unlocked;
+  if (provSection) provSection.hidden = !unlocked;
+  if (queueSection) queueSection.hidden = !unlocked;
+}
 
 function renderAdminClaims() {
   const tbody = $('adminClaimsBody');
@@ -503,9 +508,13 @@ async function loadAdminClaims() {
   try {
     const data = await postApi({ action: 'list_claims', adminPasscode: state.adminPasscode });
     state.claims = data.claims || [];
+    setAdminUnlocked(true);
     renderAdminClaims();
-    setStatus($('adminStatus'), `Loaded ${state.claims.length} claim(s).`, 'ok');
-  } catch (err) { setStatus($('adminStatus'), err.message, 'error'); }
+    setStatus($('adminStatus'), `Unlocked • Loaded ${state.claims.length} claim(s).`, 'ok');
+  } catch (err) {
+    setAdminUnlocked(false);
+    setStatus($('adminStatus'), err.message, 'error');
+  }
 }
 
 /* ---------------- Init ---------------- */
@@ -594,14 +603,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('claimForm')?.addEventListener('submit', handleClaimSubmit);
 
   const savedPass = sessionStorage.getItem(ADMIN_STORAGE_KEY);
-  if (savedPass && $('adminPasscode')) $('adminPasscode').value = savedPass;
+  if (savedPass && $('adminPasscode')) {
+    $('adminPasscode').value = savedPass;
+    state.adminPasscode = savedPass;
+    await loadAdminClaims();
+  }
 
   $('adminLoginForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     state.adminPasscode = $('adminPasscode').value.trim();
     sessionStorage.setItem(ADMIN_STORAGE_KEY, state.adminPasscode);
-    $('adminQueueSection').hidden = false;
     await loadAdminClaims();
+  });
+
+  $('lockAdminBtn')?.addEventListener('click', () => {
+    state.adminPasscode = '';
+    sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+    if ($('adminPasscode')) $('adminPasscode').value = '';
+    if ($('provisionOutputBox')) $('provisionOutputBox').hidden = true;
+    setAdminUnlocked(false);
+    setStatus($('adminStatus'), 'Admin session locked.', 'info');
   });
 
   $('refreshClaimsBtn')?.addEventListener('click', loadAdminClaims);
