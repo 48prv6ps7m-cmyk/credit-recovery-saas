@@ -1,26 +1,33 @@
 
+
+
+
 /**
  * VendorCredit AI — Client & Admin Portal Controller
- * Handles local CSV discrepancy scanning, PaidClients key verification,
- * payment-locked claim submission, and Admin HITL Queue actions.
+ * Sound cent-based accounting, interactive SVG analytics, one-time Supplier Directory,
+ * PaidClients key gating, Sprint caps, and Admin HITL Queue.
  */
 
-const API_URL = 'https://script.google.com/macros/s/AKfycbz4MLTNlq-4-ZrGD7WUoHU7aJ1Zti0bAHeOCDQAd4JTo2LrXxy5qyip55JAUO4hZMEOrg/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwW4dq6I8Y3Rt5uL_8X_ixNA6JOkZZxRKa4IhmmY-6gRVXZ6RXEpqEL7rYB-kGH9t_q2g/exec';
 const STORAGE_KEY = 'vca_client_session_v1';
 const ADMIN_STORAGE_KEY = 'vca_admin_passcode_v1';
+const SPRINT_FINDINGS_CAP = 10;
+const SPRINT_INVOICE_CAP = 250;
+const MONTHLY_INVOICE_CAP = 500;
 
 const state = {
   client: null, // { email, accessKey, plan }
   findings: [],
+  activeFilter: 'all',
+  scannedRowCount: 0,
+  suppliers: [],
   claims: [],
   adminPasscode: ''
 };
 
-/* ---------------- DOM Helpers ---------------- */
+/* ---------------- Helpers & Sound Accounting ---------------- */
 
-function $(id) {
-  return document.getElementById(id);
-}
+const $ = (id) => document.getElementById(id);
 
 function setStatus(el, msg, type = 'info') {
   if (!el) return;
@@ -31,12 +38,34 @@ function setStatus(el, msg, type = 'info') {
 
 function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (m) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[m]));
+}
+
+function toCents(val) {
+  const n = Number(String(val ?? '').replace(/[^0-9.-]/g, ''));
+  return isFinite(n) ? Math.round(n * 100) : 0;
+}
+
+function formatMoneyFromCents(cents, currency = 'USD') {
+  const sign = cents < 0 ? '-' : '';
+  const abs = Math.abs(Math.round(cents)) / 100;
+  return `${sign}${currency} ${abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function getFeeRate(plan) {
+  const p = String(plan || '').toLowerCase();
+  if (p === 'annual_8500') return 0.075;
+  if (p === 'monthly_850') return 0.10;
+  return 0;
+}
+
+function isSprintAuditOnly() {
+  return String(state.client?.plan || '').toLowerCase() === 'sprint_299';
+}
+
+function supplierStorageKey() {
+  return `vca_suppliers_${String(state.client?.email || 'guest').toLowerCase()}`;
 }
 
 async function postApi(payload) {
@@ -48,49 +77,55 @@ async function postApi(payload) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+  const text = await res.text();
+  let data = {};
+  try { data = JSON.parse(text); } catch (_) {
+    throw new Error(`Unexpected non-JSON response (${res.status}).`);
   }
+  if (!res.ok || data.ok === false) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
 
-/* ---------------- PaidClients Session & Gate ---------------- */
+/* ---------------- PaidClients Gate ---------------- */
 
 function loadSavedSession() {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.email && parsed.accessKey) return parsed;
-  } catch (_) {}
-  return null;
+    return parsed?.email && parsed?.accessKey ? parsed : null;
+  } catch (_) { return null; }
 }
 
-function saveSession(session) {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-}
-
-function clearSession() {
-  sessionStorage.removeItem(STORAGE_KEY);
-  state.client = null;
-}
+function saveSession(session) { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session)); }
+function clearSession() { sessionStorage.removeItem(STORAGE_KEY); state.client = null; }
 
 function applyGateUi() {
   const loginBox = $('clientLoginBox');
   const workspace = $('clientWorkspace');
   const badge = $('activeClientBadge');
+  const sprintNotice = $('sprintScopeNotice');
+  const claimForm = $('claimForm');
+  const capBadge = $('invoiceCapBadge');
 
   if (state.client) {
     if (loginBox) loginBox.hidden = true;
     if (workspace) workspace.hidden = false;
-    if (badge) {
-      badge.textContent = `${state.client.email} • Plan: ${state.client.plan || 'active'}`;
+    const auditOnly = isSprintAuditOnly();
+    const cap = auditOnly ? SPRINT_INVOICE_CAP : MONTHLY_INVOICE_CAP;
+    if (badge) badge.textContent = `${state.client.email} • Plan: ${state.client.plan}`;
+    if (capBadge) capBadge.textContent = `Invoice Cap: ${cap}/batch`;
+    if (sprintNotice) sprintNotice.hidden = !auditOnly;
+    if (claimForm) {
+      claimForm.querySelectorAll('input, select, textarea, button[type="submit"]').forEach((el) => {
+        el.disabled = auditOnly;
+      });
     }
   } else {
     if (loginBox) loginBox.hidden = false;
     if (workspace) workspace.hidden = true;
     if (badge) badge.textContent = 'Locked';
+    if (sprintNotice) sprintNotice.hidden = true;
   }
 }
 
@@ -98,41 +133,120 @@ async function verifyAndUnlock(email, accessKey, silent = false) {
   const statusEl = $('clientLoginStatus');
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanKey = String(accessKey || '').trim();
-
   if (!cleanEmail || !cleanKey) {
     setStatus(statusEl, 'Enter both your paid email and access key.', 'error');
     return false;
   }
-
-  if (!silent) setStatus(statusEl, 'Verifying access key against PaidClients...', 'info');
-
+  if (!silent) setStatus(statusEl, 'Verifying access key...', 'info');
   try {
-    const data = await postApi({
-      action: 'verify_client',
-      email: cleanEmail,
-      accessKey: cleanKey
-    });
-
-    state.client = {
-      email: data.email || cleanEmail,
-      accessKey: cleanKey,
-      plan: data.plan || 'active'
-    };
+    const data = await postApi({ action: 'verify_client', email: cleanEmail, accessKey: cleanKey });
+    state.client = { email: data.email || cleanEmail, accessKey: cleanKey, plan: data.plan || 'monthly_850' };
     saveSession(state.client);
     applyGateUi();
     setStatus(statusEl, '', 'info');
+    await loadSuppliers();
+    renderAnalytics();
     return true;
   } catch (err) {
     clearSession();
     applyGateUi();
-    if (!silent) {
-      setStatus(statusEl, err.message || 'Access denied. Confirm your Wise payment has been activated.', 'error');
-    }
+    if (!silent) setStatus(statusEl, err.message, 'error');
     return false;
   }
 }
 
-/* ---------------- Local CSV Discrepancy Scanner ---------------- */
+/* ---------------- Supplier Directory (One-Time Add/Edit) ---------------- */
+
+function loadLocalSuppliers() {
+  try {
+    const raw = localStorage.getItem(supplierStorageKey());
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) { return []; }
+}
+
+function saveLocalSuppliers(list) {
+  try { localStorage.setItem(supplierStorageKey(), JSON.stringify(list)); } catch (_) {}
+}
+
+async function loadSuppliers() {
+  state.suppliers = loadLocalSuppliers();
+  if (state.client && API_URL && !API_URL.startsWith('REPLACE_WITH_')) {
+    try {
+      const data = await postApi({ action: 'list_suppliers', email: state.client.email, accessKey: state.client.accessKey });
+      if (Array.isArray(data.suppliers) && data.suppliers.length) {
+        state.suppliers = data.suppliers.map((s) => ({
+          supplierId: s.SupplierID || '',
+          vendorName: s.VendorName || '',
+          billingEmail: s.BillingEmail || '',
+          contactNote: s.ContactNote || '',
+          defaultAlias: s.DefaultAlias || '',
+          defaultCurrency: s.DefaultCurrency || 'USD'
+        }));
+        saveLocalSuppliers(state.suppliers);
+      }
+    } catch (_) { /* Fallback to local cache */ }
+  }
+  renderSuppliers();
+}
+
+function renderSuppliers() {
+  const tbody = $('suppliersBody');
+  const select = $('claimSupplierSelect');
+  if (select) {
+    select.innerHTML = '<option value="">-- Optional: auto-fill from saved supplier --</option>' +
+      state.suppliers.map((s, i) => `<option value="${i}">${escapeHtml(s.vendorName)} (${escapeHtml(s.billingEmail || s.contactNote || 'no email')})</option>`).join('');
+  }
+  if (!tbody) return;
+  if (!state.suppliers.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">No saved suppliers yet. Add one above to reuse across claims.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.suppliers.map((s, i) => `
+    <tr>
+      <td><strong>${escapeHtml(s.vendorName)}</strong></td>
+      <td>${escapeHtml(s.billingEmail || '-')}</td>
+      <td>${escapeHtml(s.contactNote || '-')}</td>
+      <td>${escapeHtml(s.defaultAlias || '-')} (${escapeHtml(s.defaultCurrency || 'USD')})</td>
+      <td class="actions-cell">
+        <button type="button" class="btn sm ghost sup-edit" data-idx="${i}">Edit</button>
+        <button type="button" class="btn sm sup-use" data-idx="${i}">Use in Claim</button>
+      </td>
+    </tr>
+  `).join('');
+
+  tbody.querySelectorAll('.sup-edit').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = state.suppliers[Number(btn.dataset.idx)];
+      if (!s) return;
+      $('supId').value = s.supplierId || '';
+      $('supVendor').value = s.vendorName || '';
+      $('supEmail').value = s.billingEmail || '';
+      $('supNote').value = s.contactNote || '';
+      $('supAlias').value = s.defaultAlias || '';
+      $('supCurrency').value = s.defaultCurrency || 'USD';
+      $('supVendor').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+
+  tbody.querySelectorAll('.sup-use').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applySupplierToClaim(state.suppliers[Number(btn.dataset.idx)]);
+    });
+  });
+}
+
+function applySupplierToClaim(s) {
+  if (!s) return;
+  $('claimVendor').value = s.vendorName || '';
+  $('claimVendorEmail').value = s.billingEmail || '';
+  $('claimVendorContactNote').value = s.contactNote || '';
+  if (s.defaultAlias) $('claimAlias').value = s.defaultAlias;
+  if (s.defaultCurrency) $('claimCurrency').value = s.defaultCurrency;
+  $('claimVendor').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ---------------- Local CSV Audit & Sound Math ---------------- */
 
 function parseCsvLine(line) {
   const out = [];
@@ -141,7 +255,8 @@ function parseCsvLine(line) {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (ch === '"') {
-      inQuotes = !inQuotes;
+      if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+      else inQuotes = !inQuotes;
     } else if (ch === ',' && !inQuotes) {
       out.push(cur.trim());
       cur = '';
@@ -162,67 +277,137 @@ function scanLedgerCsv(text) {
   const idxRef = headers.findIndex((h) => h.includes('inv') || h.includes('ref') || h.includes('doc'));
   const idxAmt = headers.findIndex((h) => h.includes('amount') || h.includes('total') || h.includes('amt'));
 
+  const cap = isSprintAuditOnly() ? SPRINT_INVOICE_CAP : MONTHLY_INVOICE_CAP;
+  const dataLines = lines.slice(1, 1 + cap);
+  state.scannedRowCount = dataLines.length;
+
   const seen = new Map();
   const findings = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCsvLine(lines[i]);
+  for (let i = 0; i < dataLines.length; i++) {
+    const cols = parseCsvLine(dataLines[i]);
     const vendor = cols[idxVendor >= 0 ? idxVendor : 0] || 'Unknown Vendor';
-    const ref = cols[idxRef >= 0 ? idxRef : 1] || `ROW-${i + 1}`;
-    const rawAmt = String(cols[idxAmt >= 0 ? idxAmt : 2] || '0').replace(/[^0-9.-]/g, '');
-    const amount = Number(rawAmt) || 0;
+    const ref = cols[idxRef >= 0 ? idxRef : 1] || `ROW-${i + 2}`;
+    const cents = toCents(cols[idxAmt >= 0 ? idxAmt : 2] || '0');
+    const absCents = Math.abs(cents);
+    const key = `${vendor.toLowerCase()}|${absCents}`;
 
-    const key = `${vendor.toLowerCase()}|${Math.abs(amount).toFixed(2)}`;
-    if (amount < 0) {
-      findings.push({ vendor, ref, issueType: 'Unapplied Credit', amount: Math.abs(amount) });
+    if (cents < 0) {
+      findings.push({ vendor, ref, issueType: 'Unapplied Credit', amountCents: absCents });
     } else if (seen.has(key)) {
-      findings.push({ vendor, ref, issueType: 'Duplicate Payment', amount });
+      findings.push({ vendor, ref, issueType: 'Duplicate Payment', amountCents: absCents });
     } else {
       seen.set(key, ref);
     }
   }
-  return findings;
+
+  return isSprintAuditOnly() ? findings.slice(0, SPRINT_FINDINGS_CAP) : findings;
+}
+
+function renderAnalytics() {
+  const totalCents = state.findings.reduce((sum, f) => sum + toCents(f.amountCents), 0);
+  const rate = getFeeRate(state.client?.plan);
+  const feeCents = Math.round(totalCents * rate);
+  const netCents = totalCents - feeCents;
+
+  if ($('kpiScanned')) $('kpiScanned').textContent = String(state.scannedRowCount);
+  if ($('kpiFindings')) $('kpiFindings').textContent = String(state.findings.length);
+  if ($('kpiGross')) $('kpiGross').textContent = formatMoneyFromCents(totalCents);
+  if ($('kpiFee')) $('kpiFee').textContent = `${formatMoneyFromCents(feeCents)} (${(rate * 100).toFixed(1)}%)`;
+  if ($('kpiNet')) $('kpiNet').textContent = formatMoneyFromCents(netCents);
+
+  const buckets = [
+    { key: 'Duplicate Payment', label: 'Duplicates', cents: 0 },
+    { key: 'Unapplied Credit', label: 'Credits', cents: 0 },
+    { key: 'Unit Price Overcharge', label: 'Overcharges', cents: 0 }
+  ];
+  state.findings.forEach((f) => {
+    const b = buckets.find((x) => x.key === f.issueType);
+    if (b) b.cents += toCents(f.amountCents);
+  });
+
+  const maxCents = Math.max(1, ...buckets.map((b) => b.cents));
+  const chart = $('breakdownChart');
+  if (chart) {
+    chart.innerHTML = buckets.map((b, i) => {
+      const barH = Math.round((b.cents / maxCents) * 110);
+      const y = 130 - barH;
+      const x = 40 + i * 150;
+      return `
+        <g>
+          <rect x="${x}" y="${y}" width="84" height="${barH}" rx="6" fill="#10b981"></rect>
+          <text x="${x + 42}" y="${Math.max(14, y - 6)}" text-anchor="middle" fill="#6ee7b7" font-size="11">${formatMoneyFromCents(b.cents)}</text>
+          <text x="${x + 42}" y="150" text-anchor="middle" fill="#cbd5e1" font-size="12">${b.label}</text>
+        </g>
+      `;
+    }).join('');
+  }
 }
 
 function renderFindings() {
   const tbody = $('findingsBody');
   if (!tbody) return;
-  if (!state.findings.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="muted">No discrepancies scanned yet. Upload a CSV or add a claim manually.</td></tr>';
+  const list = state.activeFilter === 'all'
+    ? state.findings
+    : state.findings.filter((f) => f.issueType === state.activeFilter);
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">No discrepancies in this view. Upload a CSV or switch filters.</td></tr>';
+    renderAnalytics();
     return;
   }
-  tbody.innerHTML = state.findings.map((f, idx) => `
-    <tr>
-      <td>${escapeHtml(f.vendor)}</td>
-      <td>${escapeHtml(f.ref)}</td>
-      <td><span class="pill">${escapeHtml(f.issueType)}</span></td>
-      <td>$${Number(f.amount).toFixed(2)}</td>
-      <td><button type="button" class="btn sm use-finding" data-idx="${idx}">Load into Claim</button></td>
-    </tr>
-  `).join('');
+
+  const auditOnly = isSprintAuditOnly();
+  tbody.innerHTML = list.map((f) => {
+    const idx = state.findings.indexOf(f);
+    return `
+      <tr>
+        <td>${escapeHtml(f.vendor)}</td>
+        <td>${escapeHtml(f.ref)}</td>
+        <td><span class="pill">${escapeHtml(f.issueType)}</span></td>
+        <td>${escapeHtml(formatMoneyFromCents(f.amountCents))}</td>
+        <td>${auditOnly ? '<span class="muted">Upgrade to queue</span>' : `<button type="button" class="btn sm use-finding" data-idx="${idx}">Load into Claim</button>`}</td>
+      </tr>
+    `;
+  }).join('');
 
   tbody.querySelectorAll('.use-finding').forEach((btn) => {
     btn.addEventListener('click', () => {
       const f = state.findings[Number(btn.dataset.idx)];
       if (!f) return;
       $('claimVendor').value = f.vendor;
+      const savedSup = state.suppliers.find((s) => s.vendorName.toLowerCase() === f.vendor.toLowerCase());
+      if (savedSup) applySupplierToClaim(savedSup);
       $('claimRef').value = f.ref;
       $('claimType').value = f.issueType;
-      $('claimAmount').value = f.amount;
+      $('claimAmount').value = (toCents(f.amountCents) / 100).toFixed(2);
       $('claimVendor').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   });
+
+  renderAnalytics();
 }
 
-/* ---------------- Claim Submission (Payment-Locked) ---------------- */
+/* ---------------- Claim Submission ---------------- */
 
 async function handleClaimSubmit(e) {
   e.preventDefault();
   const statusEl = $('claimStatus');
+  if (!state.client) { applyGateUi(); return; }
+  if (isSprintAuditOnly()) {
+    setStatus(statusEl, 'AP Recovery Sprint is audit-only. Upgrade to submit claims.', 'error');
+    return;
+  }
 
-  if (!state.client || !state.client.email || !state.client.accessKey) {
-    applyGateUi();
-    setStatus(statusEl, 'Unlock the portal with your PaidClients email and access key first.', 'error');
+  const vendor = $('claimVendor').value.trim();
+  const vendorEmail = $('claimVendorEmail').value.trim().toLowerCase();
+  const vendorContactNote = $('claimVendorContactNote').value.trim();
+  const clientAlias = $('claimAlias').value.trim();
+  const currency = ($('claimCurrency').value.trim().toUpperCase().slice(0, 3)) || 'USD';
+  const amountCents = toCents($('claimAmount').value);
+
+  if (!vendorEmail && !vendorContactNote) {
+    setStatus(statusEl, 'Provide a supplier billing email or a portal/phone contact note.', 'error');
     return;
   }
 
@@ -230,30 +415,47 @@ async function handleClaimSubmit(e) {
     action: 'submit_claim',
     clientEmail: state.client.email,
     accessKey: state.client.accessKey,
-    clientAlias: $('claimAlias').value.trim(),
-    vendor: $('claimVendor').value.trim(),
+    clientAlias,
+    vendor,
+    vendorEmail,
+    vendorContactNote,
     invoiceRef: $('claimRef').value.trim(),
-    issueType: $('claimType').value.trim(),
-    amount: Number($('claimAmount').value || 0),
+    proofRef: $('claimProofRef').value.trim(),
+    issueType: $('claimType').value,
+    currency,
+    amount: amountCents / 100,
     notes: $('claimNotes').value.trim()
   };
 
-  setStatus(statusEl, 'Submitting verified claim...', 'info');
+  setStatus(statusEl, 'Submitting claim...', 'info');
   try {
     const data = await postApi(payload);
     setStatus(statusEl, `Claim ${data.claimId} queued for HITL review.`, 'ok');
+
+    // Auto-save supplier into directory if not already present
+    const existingIdx = state.suppliers.findIndex((s) => s.vendorName.toLowerCase() === vendor.toLowerCase());
+    const supRecord = {
+      supplierId: existingIdx >= 0 ? state.suppliers[existingIdx].supplierId : ('SUP-' + Date.now().toString().slice(-6)),
+      vendorName: vendor,
+      billingEmail: vendorEmail,
+      contactNote: vendorContactNote,
+      defaultAlias: clientAlias,
+      defaultCurrency: currency
+    };
+    if (existingIdx >= 0) state.suppliers[existingIdx] = supRecord;
+    else state.suppliers.push(supRecord);
+    saveLocalSuppliers(state.suppliers);
+    renderSuppliers();
+
     $('claimForm').reset();
+    $('claimCurrency').value = 'USD';
     if (state.adminPasscode) loadAdminClaims();
   } catch (err) {
-    if (String(err.message).toLowerCase().includes('access') || String(err.message).toLowerCase().includes('inactive')) {
-      clearSession();
-      applyGateUi();
-    }
     setStatus(statusEl, err.message, 'error');
   }
 }
 
-/* ---------------- Admin HITL Queue ---------------- */
+/* ---------------- Admin Queue & Provisioning ---------------- */
 
 function renderAdminClaims() {
   const tbody = $('adminClaimsBody');
@@ -264,13 +466,23 @@ function renderAdminClaims() {
   }
   tbody.innerHTML = state.claims.map((c) => `
     <tr>
-      <td><strong>${escapeHtml(c.ClaimID)}</strong></td>
-      <td>${escapeHtml(c.ClientEmail)}<br><small class="muted">CC/Reply-To: ${escapeHtml(c.ClientAlias || '-')}</small></td>
-      <td>${escapeHtml(c.Vendor)} (${escapeHtml(c.InvoiceRef)})</td>
-      <td>$${Number(c.Amount || 0).toFixed(2)}</td>
+      <td><strong>${escapeHtml(c.ClaimID)}</strong><br><small class="muted">${escapeHtml(c.ClientPlan || '')}</small></td>
+      <td>${escapeHtml(c.ClientEmail)}<br><small class="muted">CC: ${escapeHtml(c.ClientAlias || '-')}</small></td>
+      <td>
+        ${escapeHtml(c.Vendor)} (${escapeHtml(c.InvoiceRef)})<br>
+        <small class="muted">AR: ${escapeHtml(c.VendorEmail || '-')}</small>
+        ${c.VendorContactNote ? `<br><small class="muted">Note: ${escapeHtml(c.VendorContactNote)}</small>` : ''}
+      </td>
+      <td>
+        ${escapeHtml(formatMoneyFromCents(toCents(c.Amount), c.Currency || 'USD'))}<br>
+        <small class="muted">Fee: ${escapeHtml(formatMoneyFromCents(toCents(c.EstimatedFee), c.Currency || 'USD'))}</small>
+      </td>
       <td><span class="pill">${escapeHtml(c.Status)}</span></td>
       <td class="actions-cell">
         <button type="button" class="btn sm status-btn" data-id="${escapeHtml(c.ClaimID)}" data-status="approved_for_outreach">Approve</button>
+        <button type="button" class="btn sm ghost status-btn" data-id="${escapeHtml(c.ClaimID)}" data-status="outreach_sent">Sent</button>
+        <button type="button" class="btn sm ghost status-btn" data-id="${escapeHtml(c.ClaimID)}" data-status="credit_posted">Credited</button>
+        <button type="button" class="btn sm ghost status-btn" data-id="${escapeHtml(c.ClaimID)}" data-status="fee_invoiced">Invoiced</button>
         <button type="button" class="btn sm ghost status-btn" data-id="${escapeHtml(c.ClaimID)}" data-status="rejected">Reject</button>
       </td>
     </tr>
@@ -279,46 +491,31 @@ function renderAdminClaims() {
   tbody.querySelectorAll('.status-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        await postApi({
-          action: 'update_claim_status',
-          adminPasscode: state.adminPasscode,
-          claimId: btn.dataset.id,
-          status: btn.dataset.status
-        });
+        await postApi({ action: 'update_claim_status', adminPasscode: state.adminPasscode, claimId: btn.dataset.id, status: btn.dataset.status });
         loadAdminClaims();
-      } catch (err) {
-        setStatus($('adminStatus'), err.message, 'error');
-      }
+      } catch (err) { setStatus($('adminStatus'), err.message, 'error'); }
     });
   });
 }
 
 async function loadAdminClaims() {
-  const statusEl = $('adminStatus');
-  setStatus(statusEl, 'Loading claims queue...', 'info');
+  setStatus($('adminStatus'), 'Loading claims...', 'info');
   try {
-    const data = await postApi({
-      action: 'list_claims',
-      adminPasscode: state.adminPasscode
-    });
+    const data = await postApi({ action: 'list_claims', adminPasscode: state.adminPasscode });
     state.claims = data.claims || [];
     renderAdminClaims();
-    setStatus(statusEl, `Loaded ${state.claims.length} claim(s).`, 'ok');
-  } catch (err) {
-    setStatus(statusEl, err.message, 'error');
-  }
+    setStatus($('adminStatus'), `Loaded ${state.claims.length} claim(s).`, 'ok');
+  } catch (err) { setStatus($('adminStatus'), err.message, 'error'); }
 }
 
-/* ---------------- Tabs & Init ---------------- */
+/* ---------------- Init ---------------- */
 
 function initTabs() {
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = btn.dataset.tab;
+      const t = btn.dataset.tab;
       document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('[data-panel]').forEach((p) => {
-        p.hidden = p.dataset.panel !== target;
-      });
+      document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== t; });
     });
   });
 }
@@ -326,38 +523,71 @@ function initTabs() {
 document.addEventListener('DOMContentLoaded', async () => {
   initTabs();
 
-  // Support URL query prefill (?email=...&key=...)
   const params = new URLSearchParams(window.location.search);
   const qEmail = params.get('email');
   const qKey = params.get('key');
+  if (qEmail || qKey) window.history.replaceState({}, document.title, window.location.pathname);
   if (qEmail && $('clientEmail')) $('clientEmail').value = qEmail;
   if (qKey && $('clientAccessKey')) $('clientAccessKey').value = qKey;
 
   const saved = loadSavedSession();
-  if (saved) {
-    await verifyAndUnlock(saved.email, saved.accessKey, true);
-  } else if (qEmail && qKey) {
-    await verifyAndUnlock(qEmail, qKey, false);
-  } else {
-    applyGateUi();
-  }
+  if (saved) await verifyAndUnlock(saved.email, saved.accessKey, true);
+  else if (qEmail && qKey) await verifyAndUnlock(qEmail, qKey, false);
+  else applyGateUi();
 
   $('clientLoginForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     await verifyAndUnlock($('clientEmail').value, $('clientAccessKey').value, false);
   });
 
-  $('lockPortalBtn')?.addEventListener('click', () => {
-    clearSession();
-    applyGateUi();
-    setStatus($('clientLoginStatus'), 'Portal locked.', 'info');
+  $('lockPortalBtn')?.addEventListener('click', () => { clearSession(); applyGateUi(); });
+
+  $('supplierForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const statusEl = $('supplierStatus');
+    const record = {
+      supplierId: $('supId').value.trim() || ('SUP-' + Date.now().toString().slice(-6)),
+      vendorName: $('supVendor').value.trim(),
+      billingEmail: $('supEmail').value.trim().toLowerCase(),
+      contactNote: $('supNote').value.trim(),
+      defaultAlias: $('supAlias').value.trim(),
+      defaultCurrency: ($('supCurrency').value.trim().toUpperCase().slice(0, 3)) || 'USD'
+    };
+    const idx = state.suppliers.findIndex((s) => s.supplierId === record.supplierId || s.vendorName.toLowerCase() === record.vendorName.toLowerCase());
+    if (idx >= 0) state.suppliers[idx] = record; else state.suppliers.push(record);
+    saveLocalSuppliers(state.suppliers);
+    renderSuppliers();
+    $('supplierForm').reset();
+    $('supId').value = '';
+    $('supCurrency').value = 'USD';
+    setStatus(statusEl, 'Supplier saved locally.', 'info');
+
+    if (state.client && API_URL && !API_URL.startsWith('REPLACE_WITH_')) {
+      try {
+        await postApi({ action: 'upsert_supplier', email: state.client.email, accessKey: state.client.accessKey, ...record });
+        setStatus(statusEl, 'Supplier saved and synced.', 'ok');
+      } catch (err) { setStatus(statusEl, `Saved locally; sync note: ${err.message}`, 'error'); }
+    }
+  });
+
+  $('claimSupplierSelect')?.addEventListener('change', (e) => {
+    const idx = Number(e.target.value);
+    if (!Number.isNaN(idx) && state.suppliers[idx]) applySupplierToClaim(state.suppliers[idx]);
+  });
+
+  document.querySelectorAll('.chart-filter').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.chart-filter').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.activeFilter = btn.dataset.filter;
+      renderFindings();
+    });
   });
 
   $('csvInput')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    state.findings = scanLedgerCsv(text);
+    state.findings = scanLedgerCsv(await file.text());
     renderFindings();
   });
 
@@ -375,5 +605,48 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   $('refreshClaimsBtn')?.addEventListener('click', loadAdminClaims);
+
+  $('provisionClientForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const statusEl = $('provisionStatus');
+    const passcode = state.adminPasscode || $('adminPasscode')?.value.trim();
+    if (!passcode) return setStatus(statusEl, 'Enter your Admin Passcode first.', 'error');
+    state.adminPasscode = passcode;
+
+    try {
+      const data = await postApi({
+        action: 'add_paid_client',
+        adminPasscode: passcode,
+        email: $('provEmail').value.trim().toLowerCase(),
+        plan: $('provPlan').value,
+        status: $('provStatus').value,
+        accessKey: $('provKey').value.trim(),
+        rotateKey: Boolean($('provRotateKey')?.checked)
+      });
+      const portalUrl = new URL('portal.html', window.location.href);
+      portalUrl.searchParams.set('email', data.email);
+      portalUrl.searchParams.set('key', data.accessKey);
+      $('provisionInviteText').value = [
+        'Your VendorCredit AI portal access is active.',
+        `Portal Link: ${portalUrl.toString()}`,
+        `Email: ${data.email}`,
+        `Access Key: ${data.accessKey}`,
+        `Plan: ${data.plan}`
+      ].join('\n');
+      $('provisionOutputBox').hidden = false;
+      setStatus(statusEl, data.updated ? `Updated ${data.email}.` : `Added ${data.email}.`, 'ok');
+      $('provKey').value = '';
+      if ($('provRotateKey')) $('provRotateKey').checked = false;
+    } catch (err) { setStatus(statusEl, err.message, 'error'); }
+  });
+
+  $('copyInviteBtn')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('provisionInviteText').value || '');
+      setStatus($('provisionStatus'), 'Invite copied.', 'ok');
+    } catch (_) { setStatus($('provisionStatus'), 'Copy manually from the box.', 'info'); }
+  });
+
+  renderSuppliers();
   renderFindings();
 });
