@@ -38,6 +38,7 @@
     textarea { min-height: 88px; resize: vertical; }
     .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #1e293b; color: #6ee7b7; }
     .notice { margin-top: 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid #059669; background: #064e3b44; color: #d1fae5; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .guide-list { margin: 8px 0 0 18px; font-size: 13px; color: #cbd5e1; display: grid; gap: 4px; }
     .table-wrap { overflow-x: auto; margin-top: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -64,7 +65,7 @@
     <section data-panel="client">
       <div id="clientLoginBox" class="card">
         <h1>Payment-Locked Client Access</h1>
-        <p class="muted">Enter the email and access key issued after your Wise payment clears in <code>PaidClients</code>.</p>
+        <p class="muted">Enter the email and access key issued after your payment clears in <code>PaidClients</code>.</p>
         <form id="clientLoginForm" class="inline-form">
           <input type="email" id="clientEmail" required placeholder="buyer@company.com" autocomplete="email" />
           <input type="text" id="clientAccessKey" required placeholder="VCA-XXXX-XXXX" autocomplete="off" />
@@ -72,7 +73,7 @@
         </form>
         <div id="clientLoginStatus" class="status" role="status"></div>
         <div class="helper-links">
-          <a href="index.html#offers">View Wise payment options</a>
+          <a href="index.html#offers">View payment options</a>
           <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Security-NDA-Authorization-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Security, NDA &amp; LOA</a>
         </div>
       </div>
@@ -92,6 +93,15 @@
         <div id="sprintScopeNotice" class="notice" hidden>
           <span><strong>Audit-only Sprint active:</strong> Up to 250 invoices, capped at 10 findings; upgrade to queue supplier claims.</span>
           <a class="btn sm" href="index.html#offers">Upgrade Plan</a>
+        </div>
+
+        <div class="card">
+          <h2>How to Submit Invoices (Guided Order)</h2>
+          <ol class="guide-list">
+            <li><strong>Save suppliers once</strong> in Section 2 (vendor name, AR email, portal/EDI note, and default AP alias).</li>
+            <li><strong>Upload one or more CSV files</strong> in Section 3 (browser-only scan; each file's columns are normalized before applying your plan batch cap).</li>
+            <li><strong>Filter &amp; load a finding</strong> into Section 4, confirm the proof reference, and queue for HITL review.</li>
+          </ol>
         </div>
 
         <div class="card">
@@ -133,14 +143,16 @@
         </div>
 
         <div class="card">
-          <h2>3. Local Browser CSV Audit</h2>
+          <h2>3. Local Browser CSV Audit (Multi-File Supported)</h2>
+          <p class="muted">Select one or more <code>.csv</code> exports from different ERP layouts. Rows are normalized locally and checked for duplicates/credits across files.</p>
           <div class="filters">
             <button type="button" class="chart-filter active" data-filter="all">All</button>
             <button type="button" class="chart-filter" data-filter="Duplicate Payment">Duplicates</button>
             <button type="button" class="chart-filter" data-filter="Unapplied Credit">Unapplied Credits</button>
             <button type="button" class="chart-filter" data-filter="Unit Price Overcharge">Overcharges</button>
           </div>
-          <div class="inline-form"><input type="file" id="csvInput" accept=".csv,text/csv" /></div>
+          <div class="inline-form"><input type="file" id="csvInput" accept=".csv,text/csv" multiple /></div>
+          <div id="csvUploadStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Vendor</th><th>Ref #</th><th>Discrepancy</th><th>Amount</th><th>Action</th></tr></thead>
@@ -196,7 +208,7 @@
       </div>
 
       <div id="adminProvisionSection" class="card" hidden>
-        <h2>Provision Paid Client (After Wise Clears)</h2>
+        <h2>Provision Paid Client (After Payment Clears)</h2>
         <p class="muted">Adds or updates the client in <code>PaidClients</code> and builds their portal login link + key to email or send.</p>
         <form id="provisionClientForm">
           <div class="grid-2">
