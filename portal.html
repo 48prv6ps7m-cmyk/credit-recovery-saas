@@ -6,104 +6,44 @@
   <title>VendorCredit AI — Client &amp; Admin Portal</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg: #020617;
-      --card: #0f172a;
-      --border: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #10b981;
-      --accent-hover: #34d399;
-      --danger: #f87171;
-    }
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.5;
-      padding: 20px;
-    }
-    .wrap { max-width: 1020px; margin: 0 auto; }
-    .top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-    }
+    :root { --bg: #020617; --card: #0f172a; --border: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #10b981; --accent-hover: #34d399; --danger: #f87171; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; padding: 20px; }
+    .wrap { max-width: 1060px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
     .brand { font-size: 20px; font-weight: 800; color: var(--accent-hover); text-decoration: none; }
     .brand span { color: #fff; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .tab, .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 700;
-      border: 1px solid #334155;
-      background: var(--card);
-      color: var(--text);
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .tab.active, .btn {
-      background: var(--accent);
-      color: var(--bg);
-      border-color: var(--accent);
-    }
+    .tab, .btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; border: 1px solid #334155; background: var(--card); color: var(--text); text-decoration: none; cursor: pointer; }
+    .tab.active, .btn { background: var(--accent); color: var(--bg); border-color: var(--accent); }
     .btn.ghost { background: var(--bg); color: var(--text); border-color: #334155; }
     .btn.sm { padding: 6px 10px; font-size: 12px; }
-    .card {
-      margin-top: 18px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px;
-    }
+    .card { margin-top: 18px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
     h1 { font-size: 24px; margin-bottom: 6px; }
     h2 { font-size: 18px; margin-bottom: 8px; }
     .muted { color: var(--muted); font-size: 13px; }
     .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .inline-form { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+    .inline-form, .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
+    .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .kpi strong { display: block; font-size: 18px; color: var(--accent-hover); }
+    .kpi span { font-size: 12px; color: var(--muted); }
+    .chart-box { margin-top: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .chart-filter { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .chart-filter.active { background: #064e3b; color: #6ee7b7; border-color: #059669; }
     label { display: grid; gap: 6px; font-size: 13px; color: #cbd5e1; }
-    input, select, textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid #334155;
-      background: var(--bg);
-      color: var(--text);
-      font-size: 14px;
-    }
-    textarea { min-height: 82px; resize: vertical; }
-    .pill {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      background: #1e293b;
-      color: #6ee7b7;
-    }
+    .check-label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
+    .check-label input { width: auto; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: var(--bg); color: var(--text); font-size: 14px; }
+    textarea { min-height: 88px; resize: vertical; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #1e293b; color: #6ee7b7; }
+    .notice { margin-top: 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid #059669; background: #064e3b44; color: #d1fae5; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .table-wrap { overflow-x: auto; margin-top: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--muted); }
     .actions-cell { display: flex; gap: 6px; flex-wrap: wrap; }
-    .status {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      display: none;
-      border: 1px solid var(--border);
-      background: var(--bg);
-    }
+    .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; border: 1px solid var(--border); background: var(--bg); }
     .status[data-type="ok"] { border-color: var(--accent); color: #6ee7b7; }
     .status[data-type="error"] { border-color: var(--danger); color: #fca5a5; }
     .helper-links { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
@@ -121,22 +61,19 @@
       </div>
     </header>
 
-    <!-- CLIENT PANEL -->
     <section data-panel="client">
       <div id="clientLoginBox" class="card">
         <h1>Payment-Locked Client Access</h1>
-        <p class="muted">
-          Enter the email and access key issued after your Wise payment clears in <code>PaidClients</code>.
-        </p>
+        <p class="muted">Enter the email and access key issued after your Wise payment clears in <code>PaidClients</code>.</p>
         <form id="clientLoginForm" class="inline-form">
           <input type="email" id="clientEmail" required placeholder="buyer@company.com" autocomplete="email" />
-          <input type="text" id="clientAccessKey" required placeholder="VCA-JM-1001" autocomplete="off" />
+          <input type="text" id="clientAccessKey" required placeholder="VCA-XXXX-XXXX" autocomplete="off" />
           <button type="submit" class="btn">Unlock Portal</button>
         </form>
         <div id="clientLoginStatus" class="status" role="status"></div>
         <div class="helper-links">
-          <a href="index.html#offers">Need a plan? View Wise payment options</a>
-          <a href="https://app.notion.com/p/43f738a98db780e191adf3f70b295543?source=copy_link" target="_blank" rel="noopener noreferrer">Review Security, NDA &amp; LOA</a>
+          <a href="index.html#offers">View Wise payment options</a>
+          <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Security-NDA-Authorization-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Security, NDA &amp; LOA</a>
         </div>
       </div>
 
@@ -144,52 +81,88 @@
         <div class="card row-between">
           <div>
             <h2>Active Recovery Workspace</h2>
-            <span id="activeClientBadge" class="pill">Locked</span>
+            <div class="inline-form" style="margin-top:6px;">
+              <span id="activeClientBadge" class="pill">Locked</span>
+              <span id="invoiceCapBadge" class="pill">Invoice Cap: 500/batch</span>
+            </div>
           </div>
           <button type="button" id="lockPortalBtn" class="btn ghost sm">Lock Session</button>
         </div>
 
+        <div id="sprintScopeNotice" class="notice" hidden>
+          <span><strong>Audit-only Sprint active:</strong> Up to 250 invoices, capped at 10 findings; upgrade to queue supplier claims.</span>
+          <a class="btn sm" href="index.html#offers">Upgrade Plan</a>
+        </div>
+
         <div class="card">
-          <h2>1. Local Browser CSV Audit</h2>
-          <p class="muted">Runs locally in your browser before any claim is submitted.</p>
-          <div class="inline-form">
-            <input type="file" id="csvInput" accept=".csv,text/csv" />
+          <h2>1. Interactive Recovery Analytics (Exact Cent Math)</h2>
+          <p class="muted">Calculated live from your local CSV scan and active plan fee rate (10% monthly, 7.5% annual, 0% audit-only).</p>
+          <div class="kpis">
+            <div class="kpi"><strong id="kpiScanned">0</strong><span>Invoices Scanned</span></div>
+            <div class="kpi"><strong id="kpiFindings">0</strong><span>Findings</span></div>
+            <div class="kpi"><strong id="kpiGross">USD 0.00</strong><span>Gross Potential</span></div>
+            <div class="kpi"><strong id="kpiFee">USD 0.00 (0.0%)</strong><span>Est. Success Fee</span></div>
+            <div class="kpi"><strong id="kpiNet">USD 0.00</strong><span>Est. Net Credit</span></div>
           </div>
+          <div class="chart-box">
+            <svg id="breakdownChart" viewBox="0 0 520 165" width="100%" height="165" role="img" aria-label="Discrepancy breakdown chart"></svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>2. Supplier Directory (One-Time Add / Edit)</h2>
+          <p class="muted">Save supplier AR emails or portal notes once and reuse them on future claims.</p>
+          <form id="supplierForm">
+            <input type="hidden" id="supId" />
+            <div class="grid-2">
+              <label>Vendor Name <input type="text" id="supVendor" required placeholder="Global Supply Co" /></label>
+              <label>Billing Email <input type="email" id="supEmail" placeholder="ar@globalsupply.com" /></label>
+              <label>Portal / Phone Note <input type="text" id="supNote" placeholder="Portal URL or EDI ID" /></label>
+              <label>Default Client Alias <input type="email" id="supAlias" placeholder="ap-recovery@company.com" /></label>
+              <label>Default Currency <input type="text" id="supCurrency" maxlength="3" value="USD" /></label>
+            </div>
+            <div class="inline-form"><button type="submit" class="btn sm">Save Supplier</button></div>
+          </form>
+          <div id="supplierStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
-              <thead>
-                <tr>
-                  <th>Vendor</th>
-                  <th>Ref #</th>
-                  <th>Discrepancy</th>
-                  <th>Amount</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Vendor</th><th>Billing Email</th><th>Channel Note</th><th>Alias / CC</th><th>Actions</th></tr></thead>
+              <tbody id="suppliersBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>3. Local Browser CSV Audit</h2>
+          <div class="filters">
+            <button type="button" class="chart-filter active" data-filter="all">All</button>
+            <button type="button" class="chart-filter" data-filter="Duplicate Payment">Duplicates</button>
+            <button type="button" class="chart-filter" data-filter="Unapplied Credit">Unapplied Credits</button>
+            <button type="button" class="chart-filter" data-filter="Unit Price Overcharge">Overcharges</button>
+          </div>
+          <div class="inline-form"><input type="file" id="csvInput" accept=".csv,text/csv" /></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Vendor</th><th>Ref #</th><th>Discrepancy</th><th>Amount</th><th>Action</th></tr></thead>
               <tbody id="findingsBody"></tbody>
             </table>
           </div>
         </div>
 
         <div class="card">
-          <h2>2. Submit Claim for HITL Approval</h2>
-          <p class="muted">
-            Claims are sent from <code>ap@vendorcreditai.online</code> with your restricted AP recovery alias set as Reply-To and CC.
-          </p>
+          <h2>4. Submit Claim for HITL Approval</h2>
           <form id="claimForm">
             <div class="grid-2">
               <label>
-                Restricted AP Recovery Alias (Reply-To / CC)
-                <input type="email" id="claimAlias" required placeholder="ap-recovery@yourcompany.com" />
+                Quick-Fill From Saved Supplier
+                <select id="claimSupplierSelect"><option value="">-- Optional --</option></select>
               </label>
-              <label>
-                Vendor Name
-                <input type="text" id="claimVendor" required placeholder="Global Supply Co" />
-              </label>
-              <label>
-                Invoice / Credit Ref #
-                <input type="text" id="claimRef" required placeholder="INV-10482" />
-              </label>
+              <label>Restricted AP Alias (Reply-To / CC) <input type="email" id="claimAlias" required placeholder="ap-recovery@company.com" /></label>
+              <label>Vendor Name <input type="text" id="claimVendor" required placeholder="Global Supply Co" /></label>
+              <label>Supplier Billing Email <input type="email" id="claimVendorEmail" placeholder="ar@globalsupply.com" /></label>
+              <label>Non-Email Channel Note <input type="text" id="claimVendorContactNote" placeholder="Portal URL, EDI, or phone" /></label>
+              <label>Invoice / Credit Ref # <input type="text" id="claimRef" required placeholder="INV-10482" /></label>
+              <label>Statement / PO Proof Ref <input type="text" id="claimProofRef" placeholder="PO-8821" /></label>
               <label>
                 Issue Type
                 <select id="claimType">
@@ -198,34 +171,51 @@
                   <option value="Unit Price Overcharge">Unit Price Overcharge</option>
                 </select>
               </label>
-              <label>
-                Estimated Credit (USD)
-                <input type="number" id="claimAmount" step="0.01" min="0" required placeholder="4620.00" />
-              </label>
+              <label>Currency <input type="text" id="claimCurrency" maxlength="3" value="USD" /></label>
+              <label>Estimated Credit Amount <input type="number" id="claimAmount" step="0.01" min="0" required placeholder="4620.00" /></label>
             </div>
-            <label style="margin-top: 12px;">
-              Supporting Notes
-              <textarea id="claimNotes" placeholder="Include PO number, statement date, or remittance details."></textarea>
-            </label>
-            <div class="inline-form">
-              <button type="submit" class="btn">Queue Claim for Review</button>
-            </div>
+            <label style="margin-top:12px;">Supporting Notes <textarea id="claimNotes" placeholder="PO number, statement date, remittance details."></textarea></label>
+            <div class="inline-form"><button type="submit" class="btn">Queue Claim for Review</button></div>
           </form>
           <div id="claimStatus" class="status" role="status"></div>
         </div>
       </div>
     </section>
 
-    <!-- ADMIN PANEL -->
     <section data-panel="admin" hidden>
       <div class="card">
         <h1>Admin HITL Queue</h1>
-        <p class="muted">Authenticate with your Apps Script <code>ADMIN_PASSCODE</code> to review and approve claims.</p>
         <form id="adminLoginForm" class="inline-form">
           <input type="password" id="adminPasscode" required placeholder="Admin passcode" />
           <button type="submit" class="btn">Load Queue</button>
         </form>
         <div id="adminStatus" class="status" role="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>Provision Paid Client (After Wise Clears)</h2>
+        <form id="provisionClientForm">
+          <div class="grid-2">
+            <label>Client Email <input type="email" id="provEmail" required placeholder="buyer@company.com" /></label>
+            <label>
+              Plan
+              <select id="provPlan">
+                <option value="sprint_299">AP Recovery Sprint ($299, audit-only)</option>
+                <option value="monthly_850" selected>HITL Recovery Queue ($850/mo + 10%)</option>
+                <option value="annual_8500">Annual Recovery Plan ($8,500/yr + 7.5%)</option>
+              </select>
+            </label>
+            <label>Status <select id="provStatus"><option value="active" selected>active</option><option value="paused">paused</option></select></label>
+            <label>Custom Access Key (optional) <input type="text" id="provKey" placeholder="Auto-generated if blank" /></label>
+          </div>
+          <label class="check-label"><input type="checkbox" id="provRotateKey" /> Rotate access key if client already exists</label>
+          <div class="inline-form"><button type="submit" class="btn">Save Key &amp; Generate Invite</button></div>
+        </form>
+        <div id="provisionStatus" class="status" role="status"></div>
+        <div id="provisionOutputBox" hidden style="margin-top:12px;">
+          <label>Copy &amp; Send to Client <textarea id="provisionInviteText" readonly></textarea></label>
+          <div class="inline-form"><button type="button" id="copyInviteBtn" class="btn ghost sm">Copy Message</button></div>
+        </div>
       </div>
 
       <div id="adminQueueSection" class="card" hidden>
@@ -235,23 +225,13 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead>
-              <tr>
-                <th>Claim ID</th>
-                <th>Client</th>
-                <th>Vendor</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Decision</th>
-              </tr>
-            </thead>
+            <thead><tr><th>Claim ID</th><th>Client</th><th>Vendor &amp; Contact</th><th>Amount &amp; Fee</th><th>Status</th><th>Decision</th></tr></thead>
             <tbody id="adminClaimsBody"></tbody>
           </table>
         </div>
       </div>
     </section>
   </div>
-
   <script src="app.js"></script>
 </body>
 </html>
