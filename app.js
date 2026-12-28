@@ -1,8 +1,11 @@
 
+
+
+
 /**
  * VendorCredit AI — Client & Admin Portal Controller
  * Sound cent-based accounting, interactive SVG analytics, one-time Supplier Directory,
- * PaidClients key gating, Sprint caps, and Admin HITL Queue.
+ * PaidClients key gating, Sprint caps, multi-file CSV normalization, and Admin HITL Queue.
  */
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbwW4dq6I8Y3Rt5uL_8X_ixNA6JOkZZxRKa4IhmmY-6gRVXZ6RXEpqEL7rYB-kGH9t_q2g/exec';
@@ -40,8 +43,13 @@ function escapeHtml(str) {
 }
 
 function toCents(val) {
-  const n = Number(String(val ?? '').replace(/[^0-9.-]/g, ''));
-  return isFinite(n) ? Math.round(n * 100) : 0;
+  const raw = String(val ?? '').trim();
+  const isParenNegative = /^\(.*\)$/.test(raw);
+  const cleaned = raw.replace(/[^0-9.-]/g, '');
+  const n = Number(cleaned);
+  if (!isFinite(n)) return 0;
+  const signed = isParenNegative && n > 0 ? -n : n;
+  return Math.round(signed * 100);
 }
 
 function formatMoneyFromCents(cents, currency = 'USD') {
@@ -243,7 +251,7 @@ function applySupplierToClaim(s) {
   $('claimVendor').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-/* ---------------- Local CSV Audit & Sound Math ---------------- */
+/* ---------------- Local CSV Audit, Normalization & Sound Math ---------------- */
 
 function parseCsvLine(line) {
   const out = [];
@@ -265,36 +273,59 @@ function parseCsvLine(line) {
   return out;
 }
 
-function scanLedgerCsv(text) {
+function normalizeCsvRows(text, fallbackPrefix) {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length < 2) return [];
 
-  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-  const idxVendor = headers.findIndex((h) => h.includes('vendor') || h.includes('supplier'));
-  const idxRef = headers.findIndex((h) => h.includes('inv') || h.includes('ref') || h.includes('doc'));
-  const idxAmt = headers.findIndex((h) => h.includes('amount') || h.includes('total') || h.includes('amt'));
+  const rawHeaders = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const findCol = (candidates, fallback) => {
+    const idx = rawHeaders.findIndex((h) => candidates.some((c) => h.includes(c)));
+    return idx >= 0 ? idx : fallback;
+  };
 
+  const looksLikeHeader = rawHeaders.some((h) =>
+    ['vendor', 'supplier', 'payee', 'inv', 'ref', 'doc', 'amount', 'total', 'amt', 'balance'].some((k) => h.includes(k))
+  );
+
+  const idxVendor = findCol(['vendor', 'supplier', 'payee', 'name'], 0);
+  const idxRef = findCol(['invoice', 'inv', 'ref', 'doc', 'num', 'bill'], 1);
+  const idxAmt = findCol(['amount', 'total', 'amt', 'balance', 'debit', 'credit'], 2);
+
+  const startRow = looksLikeHeader ? 1 : 0;
+  const rows = [];
+
+  for (let i = startRow; i < lines.length; i++) {
+    const cols = parseCsvLine(lines[i]);
+    if (!cols.some(Boolean)) continue;
+
+    const vendor = (cols[idxVendor] || '').trim() || 'Unknown Vendor';
+    const ref = (cols[idxRef] || '').trim() || `${fallbackPrefix}-R${i + 1}`;
+    const cents = toCents(cols[idxAmt] ?? '0');
+
+    rows.push({ vendor, ref, cents });
+  }
+
+  return rows;
+}
+
+function scanNormalizedRows(rows) {
   const cap = isSprintAuditOnly() ? SPRINT_INVOICE_CAP : MONTHLY_INVOICE_CAP;
-  const dataLines = lines.slice(1, 1 + cap);
-  state.scannedRowCount = dataLines.length;
+  const cappedRows = rows.slice(0, cap);
+  state.scannedRowCount = cappedRows.length;
 
   const seen = new Map();
   const findings = [];
 
-  for (let i = 0; i < dataLines.length; i++) {
-    const cols = parseCsvLine(dataLines[i]);
-    const vendor = cols[idxVendor >= 0 ? idxVendor : 0] || 'Unknown Vendor';
-    const ref = cols[idxRef >= 0 ? idxRef : 1] || `ROW-${i + 2}`;
-    const cents = toCents(cols[idxAmt >= 0 ? idxAmt : 2] || '0');
-    const absCents = Math.abs(cents);
-    const key = `${vendor.toLowerCase()}|${absCents}`;
+  for (const r of cappedRows) {
+    const absCents = Math.abs(r.cents);
+    const key = `${r.vendor.toLowerCase()}|${absCents}`;
 
-    if (cents < 0) {
-      findings.push({ vendor, ref, issueType: 'Unapplied Credit', amountCents: absCents });
+    if (r.cents < 0) {
+      findings.push({ vendor: r.vendor, ref: r.ref, issueType: 'Unapplied Credit', amountCents: absCents });
     } else if (seen.has(key)) {
-      findings.push({ vendor, ref, issueType: 'Duplicate Payment', amountCents: absCents });
+      findings.push({ vendor: r.vendor, ref: r.ref, issueType: 'Duplicate Payment', amountCents: absCents });
     } else {
-      seen.set(key, ref);
+      seen.set(key, r.ref);
     }
   }
 
@@ -349,7 +380,7 @@ function renderFindings() {
     : state.findings.filter((f) => f.issueType === state.activeFilter);
 
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="muted">No discrepancies in this view. Upload a CSV or switch filters.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">No discrepancies in this view. Upload CSV file(s) or switch filters.</td></tr>';
     renderAnalytics();
     return;
   }
@@ -594,10 +625,35 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   $('csvInput')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    state.findings = scanLedgerCsv(await file.text());
+    const files = Array.from(e.target.files || []);
+    const statusEl = $('csvUploadStatus');
+    if (!files.length) return;
+
+    const cap = isSprintAuditOnly() ? SPRINT_INVOICE_CAP : MONTHLY_INVOICE_CAP;
+    const normalized = [];
+
+    for (let f = 0; f < files.length; f++) {
+      const text = await files[f].text();
+      const rows = normalizeCsvRows(text, `F${f + 1}`);
+      normalized.push(...rows);
+    }
+
+    if (!normalized.length) {
+      state.findings = [];
+      state.scannedRowCount = 0;
+      renderFindings();
+      setStatus(statusEl, 'No valid invoice rows found in the selected CSV file(s).', 'error');
+      return;
+    }
+
+    const totalBeforeCap = normalized.length;
+    state.findings = scanNormalizedRows(normalized);
     renderFindings();
+
+    const msg = totalBeforeCap > cap
+      ? `Normalized ${files.length} file(s) (${totalBeforeCap} rows); scanned first ${cap} rows per plan cap.`
+      : `Normalized ${files.length} file(s); scanned ${state.scannedRowCount} row(s) locally.`;
+    setStatus(statusEl, msg, 'ok');
   });
 
   $('claimForm')?.addEventListener('submit', handleClaimSubmit);
