@@ -185,15 +185,19 @@
     <section data-panel="admin" hidden>
       <div class="card">
         <h1>Admin HITL Queue</h1>
-        <form id="adminLoginForm" class="inline-form">
-          <input type="password" id="adminPasscode" required placeholder="Admin passcode" />
-          <button type="submit" class="btn">Load Queue</button>
-        </form>
+        <div id="adminAuthBox">
+          <p class="muted">Enter your Apps Script <code>ADMIN_PASSCODE</code> to unlock the key generator and claims queue.</p>
+          <form id="adminLoginForm" class="inline-form">
+            <input type="password" id="adminPasscode" required placeholder="Admin passcode" />
+            <button type="submit" class="btn">Unlock &amp; Load Queue</button>
+          </form>
+        </div>
         <div id="adminStatus" class="status" role="status"></div>
       </div>
 
-      <div class="card">
+      <div id="adminProvisionSection" class="card" hidden>
         <h2>Provision Paid Client (After Wise Clears)</h2>
+        <p class="muted">Adds or updates the client in <code>PaidClients</code> and builds their portal login link + key to email or send.</p>
         <form id="provisionClientForm">
           <div class="grid-2">
             <label>Client Email <input type="email" id="provEmail" required placeholder="buyer@company.com" /></label>
@@ -221,7 +225,10 @@
       <div id="adminQueueSection" class="card" hidden>
         <div class="row-between">
           <h2>Submitted Claims</h2>
-          <button type="button" id="refreshClaimsBtn" class="btn ghost sm">Refresh</button>
+          <div class="actions-cell">
+            <button type="button" id="refreshClaimsBtn" class="btn ghost sm">Refresh</button>
+            <button type="button" id="lockAdminBtn" class="btn ghost sm">Lock Admin</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
