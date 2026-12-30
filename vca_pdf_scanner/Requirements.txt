@@ -1,0 +1,5 @@
+# vca_pdf_scanner/requirements.txt
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pypdf>=5.0.0
+python-multipart>=0.0.9
