@@ -3,21 +3,20 @@
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
-app = 'credit-recovery-saas'
-primary_region = 'iad'
-console_command = 'app = "credit-recovery-saas" primary_region = "iad"  [build]   dockerfile = "vca_pdf_scanner/Dockerfile"  [http_service]   internal_port = 8000   force_https = true   auto_stop_machines = "stop"   auto_start_machines = true   min_machines_running = 0  [[vm]]   cpu_kind = "shared"   cpus = 1   memory = "256mb"'
+app = "credit-recovery-saas"
+primary_region = "iad"
 
 [build]
+  dockerfile = "vca_pdf_scanner/Dockerfile"
 
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = true
+  auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
-  processes = ['app']
 
 [[vm]]
-  memory = '256mb'
-  cpu_kind = 'shared'
+  cpu_kind = "shared"
   cpus = 1
+  memory = "256mb"
