@@ -6,7 +6,17 @@
   <title>VendorCredit AI — Client &amp; Admin Portal</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --bg: #020617; --card: #0f172a; --border: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #10b981; --accent-hover: #34d399; --danger: #f87171; }
+    :root {
+      --bg: #020617;
+      --card: #0f172a;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --warn: #f59e0b;
+      --danger: #f87171;
+    }
     body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; padding: 20px; }
     .wrap { max-width: 1060px; margin: 0 auto; }
     .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
@@ -32,13 +42,15 @@
     .chart-filter { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .chart-filter.active { background: #064e3b; color: #6ee7b7; border-color: #059669; }
     label { display: grid; gap: 6px; font-size: 13px; color: #cbd5e1; }
-    .check-label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
-    .check-label input { width: auto; }
+    .check-label { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 13px; color: #cbd5e1; cursor: pointer; }
+    .check-label input { width: auto; margin-top: 3px; accent-color: var(--accent); }
     input, select, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: var(--bg); color: var(--text); font-size: 14px; }
     textarea { min-height: 88px; resize: vertical; }
+    pre { background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow: auto; font-size: 12px; white-space: pre-wrap; margin-top: 10px; color: #cbd5e1; }
     .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #1e293b; color: #6ee7b7; }
     .notice { margin-top: 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid #059669; background: #064e3b44; color: #d1fae5; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .guide-list { margin: 8px 0 0 18px; font-size: 13px; color: #cbd5e1; display: grid; gap: 4px; }
+    .warn-box { margin-top: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--warn); background: #171406; color: #fef3c7; font-size: 13px; }
+    .warn-box a { color: #fde68a; font-weight: 600; }
     .table-wrap { overflow-x: auto; margin-top: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -65,7 +77,7 @@
     <section data-panel="client">
       <div id="clientLoginBox" class="card">
         <h1>Payment-Locked Client Access</h1>
-        <p class="muted">Enter the email and access key issued after your payment clears in <code>PaidClients</code>.</p>
+        <p class="muted">Enter the email and access key issued after your Wise payment clears in <code>PaidClients</code>.</p>
         <form id="clientLoginForm" class="inline-form">
           <input type="email" id="clientEmail" required placeholder="buyer@company.com" autocomplete="email" />
           <input type="text" id="clientAccessKey" required placeholder="VCA-XXXX-XXXX" autocomplete="off" />
@@ -74,7 +86,7 @@
         <div id="clientLoginStatus" class="status" role="status"></div>
         <div class="helper-links">
           <a href="index.html#offers">View payment options</a>
-          <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Security-NDA-Authorization-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Security, NDA &amp; LOA</a>
+          <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms, Policies &amp; Mutual NDA</a>
         </div>
       </div>
 
@@ -85,6 +97,7 @@
             <div class="inline-form" style="margin-top:6px;">
               <span id="activeClientBadge" class="pill">Locked</span>
               <span id="invoiceCapBadge" class="pill">Invoice Cap: 500/batch</span>
+              <span id="espCapBadge" class="pill">ESP Guard: Opt-In &amp; Paced</span>
             </div>
           </div>
           <button type="button" id="lockPortalBtn" class="btn ghost sm">Lock Session</button>
@@ -99,14 +112,14 @@
           <h2>How to Submit Invoices (Guided Order)</h2>
           <ol class="guide-list">
             <li><strong>Save suppliers once</strong> in Section 2 (vendor name, AR email, portal/EDI note, and default AP alias).</li>
-            <li><strong>Upload one or more CSV files</strong> in Section 3 (browser-only scan; each file's columns are normalized before applying your plan batch cap).</li>
-            <li><strong>Filter &amp; load a finding</strong> into Section 4, confirm the proof reference, and queue for HITL review.</li>
+            <li><strong>Scan PDFs &amp; CSVs</strong> in Section 3 (CSVs scan locally in browser; PDFs route through <code>vca-pdf-proxy</code> in transient memory with no client-side secret keys).</li>
+            <li><strong>Filter &amp; load a finding</strong> into Section 4, verify supplier opt-in &amp; anti-ban pacing, confirm final-sale terms, and queue for HITL review.</li>
           </ol>
         </div>
 
         <div class="card">
           <h2>1. Interactive Recovery Analytics (Exact Cent Math)</h2>
-          <p class="muted">Calculated live from your local CSV scan and active plan fee rate (10% monthly, 7.5% annual, 0% audit-only).</p>
+          <p class="muted">Calculated live from your local CSV/PDF scan and active plan fee rate (10% monthly, 7.5% annual, 0% audit-only; 90-day attribution window).</p>
           <div class="kpis">
             <div class="kpi"><strong id="kpiScanned">0</strong><span>Invoices Scanned</span></div>
             <div class="kpi"><strong id="kpiFindings">0</strong><span>Findings</span></div>
@@ -121,7 +134,7 @@
 
         <div class="card">
           <h2>2. Supplier Directory (One-Time Add / Edit)</h2>
-          <p class="muted">Save supplier AR emails or portal notes once and reuse them on future claims.</p>
+          <p class="muted">Save supplier AR emails or portal notes once and reuse them on future claims. Avoids cold scraping and tracks suppression/opt-in status.</p>
           <form id="supplierForm">
             <input type="hidden" id="supId" />
             <div class="grid-2">
@@ -130,28 +143,44 @@
               <label>Portal / Phone Note <input type="text" id="supNote" placeholder="Portal URL or EDI ID" /></label>
               <label>Default Client Alias <input type="email" id="supAlias" placeholder="ap-recovery@company.com" /></label>
               <label>Default Currency <input type="text" id="supCurrency" maxlength="3" value="USD" /></label>
+              <label>
+                Opt-In / Suppression Status
+                <select id="supOptInState">
+                  <option value="attested_opt_in">Attested Opt-In / Active AP Relationship</option>
+                  <option value="client_self_send_only">Client Self-Send Only (No Automated Outreach)</option>
+                  <option value="suppressed">Suppressed / Bounced (Do Not Contact)</option>
+                </select>
+              </label>
             </div>
             <div class="inline-form"><button type="submit" class="btn sm">Save Supplier</button></div>
           </form>
           <div id="supplierStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Vendor</th><th>Billing Email</th><th>Channel Note</th><th>Alias / CC</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Vendor</th><th>Billing Email</th><th>Channel Note</th><th>Alias / CC</th><th>ESP Status</th><th>Actions</th></tr></thead>
               <tbody id="suppliersBody"></tbody>
             </table>
           </div>
         </div>
 
         <div class="card">
-          <h2>3. Local Browser CSV Audit (Multi-File Supported)</h2>
-          <p class="muted">Select one or more <code>.csv</code> exports from different ERP layouts. Rows are normalized locally and checked for duplicates/credits across files.</p>
+          <h2>3. Local CSV Audit &amp; Proxy PDF Scanner</h2>
+          <p class="muted">CSVs scan 100% locally across multiple ERP exports. PDFs route over HTTPS via <code>vca-pdf-proxy</code> to FastAPI (<code>credit-recovery-saas</code>) for transient in-memory text extraction.</p>
           <div class="filters">
             <button type="button" class="chart-filter active" data-filter="all">All</button>
             <button type="button" class="chart-filter" data-filter="Duplicate Payment">Duplicates</button>
             <button type="button" class="chart-filter" data-filter="Unapplied Credit">Unapplied Credits</button>
             <button type="button" class="chart-filter" data-filter="Unit Price Overcharge">Overcharges</button>
           </div>
-          <div class="inline-form"><input type="file" id="csvInput" accept=".csv,text/csv" multiple /></div>
+          <div class="grid-2">
+            <label>CSV Ledger Export(s) <input type="file" id="csvInput" accept=".csv,text/csv" multiple /></label>
+            <label>Invoice / Credit Memo PDF(s) <input type="file" id="pdfInput" accept="application/pdf" multiple /></label>
+          </div>
+          <div class="inline-form">
+            <button type="button" id="scanPdfBtn" class="btn sm">Scan PDFs via Proxy</button>
+            <button type="button" id="applyPdfToClaimBtn" class="btn ghost sm">Load PDF Totals into Claim</button>
+          </div>
+          <pre id="pdfScanOutput">No PDFs scanned yet (transient memory parsing only).</pre>
           <div id="csvUploadStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
@@ -162,7 +191,8 @@
         </div>
 
         <div class="card">
-          <h2>4. Submit Claim for HITL Approval</h2>
+          <h2>4. Submit Claim for HITL Approval (ESP Anti-Ban Guarded)</h2>
+          <p class="muted">Outbound supplier outreach is paced per domain/supplier, uses a verified client alias (never cold scraping), and requires opt-in attestation for Managed sends.</p>
           <form id="claimForm">
             <div class="grid-2">
               <label>
@@ -185,8 +215,28 @@
               </label>
               <label>Currency <input type="text" id="claimCurrency" maxlength="3" value="USD" /></label>
               <label>Estimated Credit Amount <input type="number" id="claimAmount" step="0.01" min="0" required placeholder="4620.00" /></label>
+              <label>
+                Opt-In Source / Proof
+                <input type="text" id="claimOptInSource" placeholder="MSA clause / AP onboarding attestation" />
+              </label>
             </div>
             <label style="margin-top:12px;">Supporting Notes <textarea id="claimNotes" placeholder="PO number, statement date, remittance details."></textarea></label>
+
+            <label class="check-label">
+              <input type="checkbox" id="claimOptInConfirmed" required />
+              <span><strong>ESP Anti-Ban &amp; Opt-In Attestation:</strong> I confirm this supplier has an existing AP relationship/opt-in, is not on a bounce/unsubscribe suppression list, and outreach will stay within paced per-domain limits.</span>
+            </label>
+
+            <div class="warn-box">
+              <label class="check-label" style="margin-top:0;color:#fef3c7;">
+                <input type="checkbox" id="claimFinalSaleAck" required />
+                <span>
+                  <strong>Final-Sale, No-Refund &amp; 90-Day Cutoff Acknowledgment:</strong> All plan and onboarding fees are final sale once delivered; success fees apply to verified credits within the 90-day attribution window per our
+                  <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms, Policies &amp; Mutual NDA</a>.
+                </span>
+              </label>
+            </div>
+
             <div class="inline-form"><button type="submit" class="btn">Queue Claim for Review</button></div>
           </form>
           <div id="claimStatus" class="status" role="status"></div>
@@ -198,7 +248,7 @@
       <div class="card">
         <h1>Admin HITL Queue</h1>
         <div id="adminAuthBox">
-          <p class="muted">Enter your Apps Script <code>ADMIN_PASSCODE</code> to unlock the key generator and claims queue.</p>
+          <p class="muted">Enter your Apps Script <code>ADMIN_PASSCODE</code> (stored in Script Properties) to unlock the key generator and claims queue.</p>
           <form id="adminLoginForm" class="inline-form">
             <input type="password" id="adminPasscode" required placeholder="Admin passcode" />
             <button type="submit" class="btn">Unlock &amp; Load Queue</button>
@@ -236,12 +286,13 @@
 
       <div id="adminQueueSection" class="card" hidden>
         <div class="row-between">
-          <h2>Submitted Claims</h2>
+          <h2>Submitted Claims (ESP Deliverability &amp; HITL Gate)</h2>
           <div class="actions-cell">
             <button type="button" id="refreshClaimsBtn" class="btn ghost sm">Refresh</button>
             <button type="button" id="lockAdminBtn" class="btn ghost sm">Lock Admin</button>
           </div>
         </div>
+        <p class="muted" style="margin-top:6px;">Verify SPF/DKIM/DMARC alignment on the sending alias, confirm suppression checks, and pace sends (e.g., max 1–2 follow-ups per supplier thread) before approving.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Claim ID</th><th>Client</th><th>Vendor &amp; Contact</th><th>Amount &amp; Fee</th><th>Status</th><th>Decision</th></tr></thead>
