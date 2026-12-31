@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VendorCredit AI — Client &amp; Admin Portal</title>
+  <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
+  <link rel="shortcut icon" href="/favicon.png" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -20,8 +22,9 @@
     body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; padding: 20px; }
     .wrap { max-width: 1060px; margin: 0 auto; }
     .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-    .brand { font-size: 20px; font-weight: 800; color: var(--accent-hover); text-decoration: none; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; color: var(--accent-hover); text-decoration: none; line-height: 1; }
     .brand span { color: #fff; }
+    .logo-mark { width: 30px; height: 30px; border-radius: 7px; object-fit: contain; background: #ffffff; padding: 2px; flex: 0 0 auto; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .tab, .btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; border: 1px solid #334155; background: var(--card); color: var(--text); text-decoration: none; cursor: pointer; }
     .tab.active, .btn { background: var(--accent); color: var(--bg); border-color: var(--accent); }
@@ -67,7 +70,10 @@
 <body>
   <div class="wrap">
     <header class="top">
-      <a class="brand" href="index.html">VendorCredit<span>AI</span></a>
+      <a class="brand" href="index.html">
+        <img class="logo-mark" src="/favicon.png" alt="VendorCredit AI logo" width="30" height="30" />
+        <span>VendorCredit<span>AI</span></span>
+      </a>
       <div class="tabs">
         <button type="button" class="tab active" data-tab="client">Client Portal</button>
         <button type="button" class="tab" data-tab="admin">Claims Queue</button>
