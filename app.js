@@ -3,8 +3,9 @@
   "use strict";
 
   const VCA_CONFIG = Object.freeze({
-    // Set window.VCA_API_URL in portal.html or paste your live Apps Script /exec URL below
-    API_URL: window.VCA_API_URL || "https://script.google.com/macros/s/AKfycbyoONocyDQXtd8IO_vH71fUpFwwjcsSEg1O90ZxjJAAhuR6GpiJm3jf6OYtkT032QTqRQ/exec",
+    API_URL:
+      window.VCA_API_URL ||
+      "https://script.google.com/macros/s/AKfycbyoONocyDQXtd8IO_vH71fUpFwwjcsSEg1O90ZxjJAAhuR6GpiJm3jf6OYtkT032QTqRQ/exec",
     PDF_SCANNER_URL:
       window.VCA_PDF_SCANNER_URL ||
       "https://vca-pdf-proxy.eushanemckenzie17.workers.dev/scan-pdf",
@@ -99,9 +100,30 @@
 
   function inferPlanFromKey(key) {
     const k = String(key || "").toLowerCase();
+    if (k.includes("enterprise")) return "enterprise";
     if (k.includes("annual") || k.includes("8500")) return "annual_8500";
     if (k.includes("sprint") || k.includes("299")) return "sprint_0";
     return "monthly_850";
+  }
+
+  function getActiveBatchLimit() {
+    const sessionLimit = Number(state.session?.batchCap);
+    if (Number.isFinite(sessionLimit) && sessionLimit > 0) return sessionLimit;
+    const planKey = state.session?.plan || "sprint_0";
+    return (PLAN_META[planKey] || PLAN_META.sprint_0).batchLimit;
+  }
+
+  function checkBatchCap(count, label, statusId) {
+    const limit = getActiveBatchLimit();
+    if (count > limit) {
+      setStatus(
+        statusId,
+        `${label} count (${count}) exceeds your per-upload batch limit (${limit}). Split into smaller batches or upgrade your plan.`,
+        "error"
+      );
+      return false;
+    }
+    return true;
   }
 
   /* ---------------- Tabs & Auth ---------------- */
@@ -130,14 +152,19 @@
 
       const planKey = session.plan || "monthly_850";
       const planMeta = PLAN_META[planKey] || PLAN_META.monthly_850;
+      const batchLimit = getActiveBatchLimit();
       const badge = byId("activeClientBadge");
       const capBadge = byId("invoiceCapBadge");
       const espBadge = byId("espCapBadge");
       const notice = byId("sprintScopeNotice");
 
       if (badge) badge.textContent = `${session.email} (${planKey})`;
-      if (capBadge) capBadge.textContent = `Batch limit: ${planMeta.batchLimit} · 6h TAT`;
-      if (espBadge) espBadge.textContent = planMeta.isSprint ? "Outreach: Upgrade Required" : "Outreach: Opt-In Verified";
+      if (capBadge) capBadge.textContent = `Batch limit: ${batchLimit} · 6h TAT`;
+      if (espBadge) {
+        espBadge.textContent = planMeta.isSprint
+          ? "Outreach: Upgrade Required"
+          : "Outreach: Opt-In Verified";
+      }
       if (notice) notice.hidden = !planMeta.isSprint;
     } else {
       if (loginBox) loginBox.hidden = false;
@@ -154,6 +181,7 @@
     if (!email || !accessKey) return;
 
     let plan = inferPlanFromKey(accessKey);
+    let batchCap = (PLAN_META[plan] || PLAN_META.monthly_850).batchLimit;
 
     if (VCA_CONFIG.API_URL) {
       try {
@@ -168,12 +196,13 @@
           return;
         }
         if (data && data.plan) plan = data.plan;
+        if (data && Number(data.batch_cap) > 0) batchCap = Number(data.batch_cap);
       } catch {
         // Allow local session fallback if Apps Script is unreachable during testing
       }
     }
 
-    state.session = { email, accessKey, plan };
+    state.session = { email, accessKey, plan, batchCap };
     saveJson(VCA_CONFIG.STORAGE_KEYS.SESSION, state.session);
     setStatus("clientLoginStatus", "", "ok");
     syncPortalAuthUI();
@@ -229,7 +258,9 @@
     if (byId("kpiScanned")) byId("kpiScanned").textContent = String(state.findings.length);
     if (byId("kpiFindings")) byId("kpiFindings").textContent = String(state.findings.length);
     if (byId("kpiGross")) byId("kpiGross").textContent = formatMoney(totalCredits);
-    if (byId("kpiFee")) byId("kpiFee").textContent = `${formatMoney(fee)} (${(meta.feeRate * 100).toFixed(1)}%)`;
+    if (byId("kpiFee")) {
+      byId("kpiFee").textContent = `${formatMoney(fee)} (${(meta.feeRate * 100).toFixed(1)}%)`;
+    }
     if (byId("kpiNet")) byId("kpiNet").textContent = formatMoney(net);
 
     renderBreakdownChart();
@@ -274,7 +305,10 @@
     sel.innerHTML =
       '<option value="">-- Optional --</option>' +
       state.suppliers
-        .map((s, i) => `<option value="${i}">${escapeHtml(s.vendor)} (${escapeHtml(s.email || "no email")})</option>`)
+        .map(
+          (s, i) =>
+            `<option value="${i}">${escapeHtml(s.vendor)} (${escapeHtml(s.email || "no email")})</option>`
+        )
         .join("");
   }
 
@@ -354,7 +388,8 @@
     const preview = typeof scanItem.preview === "string" ? scanItem.preview : "";
     const gaps = [];
 
-    const rowRegex = /^.+?\s+(\d+(?:\.\d+)?)\s+\$?([0-9,]+\.\d{2})\s+\$?([0-9,]+\.\d{2})\s*$/gm;
+    const rowRegex =
+      /^.+?\s+(\d+(?:\.\d+)?)\s+\$?([0-9,]+\.\d{2})\s+\$?([0-9,]+\.\d{2})\s*$/gm;
     let lineOverchargeTotal = 0;
     let matchedLines = 0;
     let m;
@@ -376,21 +411,40 @@
     const tax = preview.match(/(?:GCT|Tax)[^:\n]*:\s*\$?([0-9,]+\.\d{2})/i);
     const tot = preview.match(/Total Due[^:\n]*:\s*\$?([0-9,]+\.\d{2})/i);
     if (sub && tax && tot) {
-      const gap = roundCents(Math.abs(parseMoneyToken(tot[1]) - roundCents(parseMoneyToken(sub[1]) + parseMoneyToken(tax[1]))));
+      const gap = roundCents(
+        Math.abs(
+          parseMoneyToken(tot[1]) -
+            roundCents(parseMoneyToken(sub[1]) + parseMoneyToken(tax[1]))
+        )
+      );
       if (gap >= 0.01) gaps.push({ kind: "total_gap", amount: gap });
     }
 
-    if (mode === "total_gap") return (gaps.find((g) => g.kind === "total_gap") || gaps[0])?.amount ?? null;
-    if (mode === "max_gap") return gaps.length ? Math.max(...gaps.map((g) => g.amount)) : null;
+    if (mode === "total_gap") {
+      return (gaps.find((g) => g.kind === "total_gap") || gaps[0])?.amount ?? null;
+    }
+    if (mode === "max_gap") {
+      return gaps.length ? Math.max(...gaps.map((g) => g.amount)) : null;
+    }
     return (gaps.find((g) => g.kind === "line_overcharge") || gaps[0])?.amount ?? null;
   }
 
   function extractInvoiceMetadata(scanItem) {
     const preview = typeof scanItem?.preview === "string" ? scanItem.preview : "";
-    const refs = Array.isArray(scanItem?.signals?.references_found) ? scanItem.signals.references_found : [];
-    const emails = Array.isArray(scanItem?.signals?.emails_found) ? scanItem.signals.emails_found : [];
-    const inv = preview.match(/Invoice\s*#:\s*([A-Z0-9-]+)/i)?.[1] || refs.find((r) => /^INV-/i.test(r)) || "";
-    const po = preview.match(/PO Number:\s*([A-Z0-9-]+)/i)?.[1] || refs.find((r) => /^PO-/i.test(r)) || "";
+    const refs = Array.isArray(scanItem?.signals?.references_found)
+      ? scanItem.signals.references_found
+      : [];
+    const emails = Array.isArray(scanItem?.signals?.emails_found)
+      ? scanItem.signals.emails_found
+      : [];
+    const inv =
+      preview.match(/Invoice\s*#:\s*([A-Z0-9-]+)/i)?.[1] ||
+      refs.find((r) => /^INV-/i.test(r)) ||
+      "";
+    const po =
+      preview.match(/PO Number:\s*([A-Z0-9-]+)/i)?.[1] ||
+      refs.find((r) => /^PO-/i.test(r)) ||
+      "";
     const vendor = preview.match(/\[Page 1\]\s*\n([^\n]+)/)?.[1]?.trim() || "";
     return {
       vendorName: vendor,
@@ -432,11 +486,22 @@
       setStatus("csvUploadStatus", "Select at least one CSV file first.", "error");
       return;
     }
-    let added = 0;
+
+    const parsedFiles = [];
+    let totalRows = 0;
     for (const file of files) {
       const text = await file.text();
       const lines = text.split(/\r?\n/).filter(Boolean);
-      for (const line of lines.slice(1)) {
+      const dataLines = lines.slice(1);
+      totalRows += dataLines.length;
+      parsedFiles.push({ file, dataLines });
+    }
+
+    if (!checkBatchCap(totalRows, "CSV invoice rows", "csvUploadStatus")) return;
+
+    let added = 0;
+    for (const { file, dataLines } of parsedFiles) {
+      for (const line of dataLines) {
         const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
         if (cols.length < 3) continue;
         const amt = parseMoneyToken(cols[cols.length - 1]);
@@ -456,7 +521,11 @@
     }
     updateSummaryCards();
     renderFindings();
-    setStatus("csvUploadStatus", `Parsed ${added} CSV finding(s).`, "ok");
+    setStatus(
+      "csvUploadStatus",
+      `Parsed ${added} CSV finding(s) (batch limit: ${getActiveBatchLimit()}).`,
+      "ok"
+    );
   }
 
   async function handleScanPdfs() {
@@ -467,6 +536,15 @@
       if (out) out.textContent = "Select at least one PDF invoice before scanning.";
       return;
     }
+
+    const limit = getActiveBatchLimit();
+    if (files.length > limit) {
+      const msg = `Selected ${files.length} PDFs, which exceeds your per-upload batch limit (${limit}).`;
+      if (out) out.textContent = msg;
+      setStatus("claimStatus", msg, "error");
+      return;
+    }
+
     if (out) out.textContent = "Scanning PDFs...";
     const results = [];
 
@@ -477,9 +555,17 @@
       if (VCA_CONFIG.PDF_ACCESS_KEY) headers["X-Access-Key"] = VCA_CONFIG.PDF_ACCESS_KEY;
 
       try {
-        let res = await fetch(VCA_CONFIG.PDF_SCANNER_URL, { method: "POST", headers, body: formData });
+        let res = await fetch(VCA_CONFIG.PDF_SCANNER_URL, {
+          method: "POST",
+          headers,
+          body: formData,
+        });
         if (res.status >= 502 && VCA_CONFIG.FLY_SCANNER_URL) {
-          res = await fetch(VCA_CONFIG.FLY_SCANNER_URL, { method: "POST", headers, body: formData });
+          res = await fetch(VCA_CONFIG.FLY_SCANNER_URL, {
+            method: "POST",
+            headers,
+            body: formData,
+          });
         }
         const data = await res.json().catch(() => ({ ok: false, error: "Invalid JSON" }));
         const item = Array.isArray(data) ? data[0] : data;
@@ -554,6 +640,8 @@
       action: "submit_claim",
       client_email: state.session?.email || "",
       access_key: state.session?.accessKey || "",
+      plan: state.session?.plan || "sprint_0",
+      batch_cap: getActiveBatchLimit(),
       reply_to: (byId("claimAlias")?.value || "").trim(),
       vendor: (byId("claimVendor")?.value || "").trim(),
       vendor_email: (byId("claimVendorEmail")?.value || "").trim(),
@@ -566,6 +654,8 @@
       opt_in_source: (byId("claimOptInSource")?.value || "").trim(),
       notes: (byId("claimNotes")?.value || "").trim(),
     };
+
+    if (!checkBatchCap(1, "Claim submission", "claimStatus")) return;
 
     if (!VCA_CONFIG.API_URL) {
       setStatus("claimStatus", "Configure API_URL in app.js before submitting claims to Sheets.", "error");
@@ -603,7 +693,18 @@
       url.searchParams.set("admin_passcode", state.adminPasscode);
       const res = await fetch(url.toString());
       const data = await res.json();
-      const claims = Array.isArray(data?.claims) ? data.claims : [];
+      const claims = (Array.isArray(data?.claims) ? data.claims : [])
+        .map((c) => ({
+          claim_id: c.claim_id || c.Claim_ID || c.id || "",
+          client_email: c.client_email || c.email || "",
+          vendor: c.vendor || c.supplier_name || c.vendor_name || "",
+          vendor_email: c.vendor_email || c.supplier_email || "",
+          currency: c.currency || "USD",
+          amount: c.amount ?? "0.00",
+          status: c.status || c.workflow_status || "pending_review",
+        }))
+        .reverse();
+
       state.claims = claims;
       saveJson(VCA_CONFIG.STORAGE_KEYS.CLAIMS_CACHE, claims);
 
@@ -615,14 +716,14 @@
         .map(
           (c) => `
           <tr>
-            <td>${escapeHtml(c.claim_id || c.id || "")}</td>
-            <td>${escapeHtml(c.client_email || "")}</td>
-            <td>${escapeHtml(c.vendor || "")}<br><span class="muted">${escapeHtml(c.vendor_email || "")}</span></td>
-            <td>${escapeHtml(c.currency || "USD")} ${escapeHtml(c.amount || "0.00")}</td>
-            <td>${escapeHtml(c.status || "pending_review")}</td>
+            <td>${escapeHtml(c.claim_id)}</td>
+            <td>${escapeHtml(c.client_email)}</td>
+            <td>${escapeHtml(c.vendor)}<br><span class="muted">${escapeHtml(c.vendor_email)}</span></td>
+            <td>${escapeHtml(c.currency)} ${escapeHtml(c.amount)}</td>
+            <td>${escapeHtml(c.status)}</td>
             <td class="actions-cell">
-              <button type="button" class="btn sm" data-claim-decision="approved" data-claim-id="${escapeHtml(c.claim_id || c.id || "")}">Approve</button>
-              <button type="button" class="btn ghost sm" data-claim-decision="rejected" data-claim-id="${escapeHtml(c.claim_id || c.id || "")}">Reject</button>
+              <button type="button" class="btn sm" data-claim-decision="approved" data-claim-id="${escapeHtml(c.claim_id)}">Approve</button>
+              <button type="button" class="btn ghost sm" data-claim-decision="rejected" data-claim-id="${escapeHtml(c.claim_id)}">Reject</button>
             </td>
           </tr>`
         )
@@ -645,9 +746,12 @@
           status: decision,
         }),
       });
-      if (res.ok) {
+      const data = await res.json().catch(() => ({ ok: res.ok }));
+      if (res.ok && data?.ok !== false) {
         setStatus("adminStatus", `Claim ${claimId} marked ${decision}.`, "ok");
         await refreshClaimsQueue();
+      } else {
+        setStatus("adminStatus", data?.error || "Failed to update claim status.", "error");
       }
     } catch {
       setStatus("adminStatus", "Failed to update claim status.", "error");
@@ -663,7 +767,11 @@
     const rotateKey = Boolean(byId("provRotateKey")?.checked);
 
     const generatedKey =
-      customKey || `VCA-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      customKey ||
+      `VCA-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random()
+        .toString(36)
+        .slice(2, 6)
+        .toUpperCase()}`;
 
     if (VCA_CONFIG.API_URL) {
       try {
@@ -686,7 +794,7 @@
     }
 
     const invite = [
-      `VendorCredit AI Portal Invite`,
+      "VendorCredit AI Portal Invite",
       `Portal: ${VCA_CONFIG.PORTAL_URL}`,
       `Email: ${email}`,
       `Plan: ${plan} (${status})`,
