@@ -1,9 +1,11 @@
-<!DOCTYPE html>
+<<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VendorCredit AI — Recover Overpayments &amp; Unapplied Credits</title>
+  <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
+  <link rel="shortcut icon" href="/favicon.png" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -35,8 +37,26 @@
       padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
     }
-    .logo { font-size: 20px; font-weight: 800; color: var(--accent-hover); text-decoration: none; }
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--accent-hover);
+      text-decoration: none;
+      line-height: 1;
+    }
     .logo span { color: #fff; }
+    .logo-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      object-fit: contain;
+      background: #ffffff;
+      padding: 2px;
+      flex: 0 0 auto;
+    }
     .nav-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .nav-links a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; padding: 7px 10px; }
     .nav-links a:hover { color: #fff; }
@@ -252,7 +272,10 @@
 <body>
   <div class="wrap">
     <header class="nav">
-      <a class="logo" href="index.html">VendorCredit<span>AI</span></a>
+      <a class="logo" href="index.html">
+        <img class="logo-mark" src="/favicon.png" alt="VendorCredit AI logo" width="30" height="30" />
+        <span>VendorCredit<span>AI</span></span>
+      </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#sample">Sample Audit</a>
         <a href="#offers">Pricing</a>
