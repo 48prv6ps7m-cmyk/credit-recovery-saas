@@ -3,7 +3,7 @@
 // app.js — Full VendorCredit AI frontend controller
 const VCA_CONFIG = Object.freeze({
   API_URL: "https://script.google.com/macros/s/AKfycbwuLg_UxqkcOBLmrJHXrpgnp_ySoL0iJASWDMwF-FjgF8zySuhMpyaTRVUQzmzI-6vlUw/exec",
-  PDF_SCANNER_URL: "vca-pdf-proxy.eushanemckenzie17.workers.dev", // FastAPI host or Cloudflare Worker proxy
+  PDF_SCANNER_URL: "https://vca-pdf-proxy.eushanemckenzie17.workers.dev", // Cloudflare Worker proxy (no trailing slash)
   NOTION_TERMS_URL: "https://www.notion.so/REPLACE_WITH_YOUR_NOTION_TERMS_SLUG",
   DOMAIN: "vendorcreditai.online",
   TIERS: {
@@ -57,7 +57,6 @@ async function scanPdfInvoice(file) {
 
   const res = await fetch(`${VCA_CONFIG.PDF_SCANNER_URL}/scan-pdf`, {
     method: "POST",
-    headers: { "X-Access-Key": VCA_CONFIG.PDF_ACCESS_KEY },
     body: formData
   });
 
