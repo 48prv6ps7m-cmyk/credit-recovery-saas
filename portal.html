@@ -4,12 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VendorCredit AI — Client &amp; Admin Portal</title>
-  <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
-  <link rel="shortcut icon" href="/favicon.png" />
   <style>
-    <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
-    <link rel="shortcut icon" href="/favicon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
       --bg: #020617;
@@ -69,6 +64,9 @@
     .helper-links a { color: var(--accent-hover); text-decoration: none; }
     .guide-list { margin-left: 18px; display: grid; gap: 6px; font-size: 13px; color: #cbd5e1; }
   </style>
+  <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
+  <link rel="shortcut icon" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 </head>
 <body>
   <div class="wrap">
@@ -187,10 +185,12 @@
             <label>Invoice / Credit Memo PDFs <input type="file" id="pdfInput" accept="application/pdf" multiple /></label>
           </div>
           <div class="inline-form">
+            <button type="button" id="scanBtn" class="btn ghost sm">Scan Selected Files</button>
             <button type="button" id="scanPdfBtn" class="btn sm">Scan PDFs</button>
             <button type="button" id="applyPdfToClaimBtn" class="btn ghost sm">Apply Totals to Claim</button>
           </div>
           <pre id="pdfScanOutput">No PDFs scanned yet.</pre>
+          <pre id="scanOutput" hidden></pre>
           <div id="csvUploadStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
@@ -247,6 +247,8 @@
             <div class="inline-form"><button type="submit" class="btn">Submit Claim</button></div>
           </form>
           <div id="claimStatus" class="status" role="status"></div>
+          <pre id="draftOutput" hidden></pre>
+          <pre id="submitOutput" hidden></pre>
         </div>
       </div>
     </section>
