@@ -22,20 +22,22 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-Access-Key"],
 )
 
-AMOUNT_RE = re.compile(r"\$\s?\d[\d,]*(?:\.\d{2})?")
+AMOUNT_RE = re.compile(r"(?:USD|CAD|EUR|GBP|JMD|\$)\s?\d[\d,]*(?:\.\d{2})?", re.IGNORECASE)
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 REF_RE = re.compile(r"(?:INV|CLM|REF|PO)[-#:\s]*[A-Z0-9-]+", re.IGNORECASE)
+
 
 @app.get("/health")
 def health():
     return {"ok": True, "service": "vca-pdf-scanner"}
+
 
 @app.post("/scan-pdf")
 async def scan_pdf(
     file: UploadFile = File(...),
     x_access_key: str | None = Header(default=None),
 ):
-    if not ACCESS_KEY or x_access_key != ACCESS_KEY:
+    if ACCESS_KEY and x_access_key != ACCESS_KEY:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
     if file.content_type not in ("application/pdf", "application/octet-stream"):
@@ -46,9 +48,7 @@ async def scan_pdf(
         raise HTTPException(status_code=413, detail="PDF exceeds 15 MB limit")
 
     reader = PdfReader(io.BytesIO(raw))
-    pages = []
-    for i, page in enumerate(reader.pages):
-        pages.append(f"[Page {i + 1}]\n{page.extract_text() or ''}")
+    pages = [f"[Page {i + 1}]\n{page.extract_text() or ''}" for i, page in enumerate(reader.pages)]
     full_text = "\n".join(pages)
 
     return {
