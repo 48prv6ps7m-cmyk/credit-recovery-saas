@@ -170,6 +170,18 @@
     .plan-sub { font-size: 12px; color: var(--accent-hover); font-weight: 600; margin-bottom: 6px; }
     .plan ul { list-style: none; font-size: 13px; color: #cbd5e1; display: grid; gap: 6px; margin-top: 8px; }
     .plan li::before { content: "✓ "; color: var(--accent-hover); font-weight: 700; }
+    .paypal-wrap { margin-top: 6px; min-height: 44px; }
+    .paypal-note { font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .sub-receipt {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: #064e3b44;
+      color: #d1fae5;
+      font-size: 13px;
+    }
 
     .nda-callout {
       margin-top: 16px;
@@ -220,6 +232,7 @@
       font-size: 13px;
       display: none;
       z-index: 50;
+      max-width: 420px;
     }
     footer {
       margin-top: 24px;
@@ -244,7 +257,6 @@
         <a href="#sample">Sample Audit</a>
         <a href="#offers">Pricing</a>
         <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms &amp; NDA</a>
-        <a href="admin.html">Admin</a>
         <a class="btn btn-sm" href="portal.html">Client Portal</a>
       </nav>
     </header>
@@ -256,9 +268,8 @@
         Review ledgers for duplicate payments, overbilled unit prices, and unapplied credit memos—with analyst verification before any supplier outreach is sent.
       </p>
       <div class="hero-actions">
-        <a class="btn" href="#offers">Explore Plans</a>
-        <a class="btn btn-ghost" href="portal.html">Open Client Portal</a>
-        <a class="btn btn-ghost" href="admin.html">Admin Console</a>
+        <a class="btn" href="portal.html">Open Client Portal</a>
+        <a class="btn btn-ghost" href="#offers">Explore Plans</a>
       </div>
       <div class="metrics">
         <div class="metric"><strong>$14,820</strong><span>Illustrative recoverable balance</span></div>
@@ -294,19 +305,20 @@
     <section id="offers" class="section">
       <div class="section-head">
         <div>
-          <h2>Plans &amp; Settlement</h2>
-          <p>Include your work email in the Wise transfer reference so we can provision your portal access key.</p>
+          <h2>Plans &amp; PayPal Business Settlement</h2>
+          <p>All plans settle in USD via PayPal Business. Confirm the Terms &amp; Billing acknowledgment below before paying.</p>
         </div>
       </div>
 
       <div class="nda-callout" style="margin-top: 0; margin-bottom: 16px;">
         <div>
-          <strong>Activation &amp; Billing Overview:</strong>
-          <ol style="margin: 6px 0 0 18px; font-size: 13px; color: #cbd5e1;">
-            <li>Choose a plan below to open Wise settlement and include your <strong>work email</strong> in the transfer reference.</li>
-            <li>After payment clears, we send your <strong>portal URL and access key</strong> (typically within one business day).</li>
-            <li>Submitted claims target a <strong>6-hour review turnaround</strong>; we never request changes to supplier bank routing details.</li>
-            <li>Managed supplier outreach requires an active plan; success fees apply only to verified credits within the 90-day attribution window, and plan fees are final sale once delivered.</li>
+          <strong>Payment &amp; Activation Instructions:</strong>
+          <ol style="margin: 6px 0 0 18px; font-size: 13px; color: #cbd5e1; display: grid; gap: 4px;">
+            <li>Check the <strong>Terms &amp; Billing Acknowledgment</strong> box below before starting checkout.</li>
+            <li><strong>AP Recovery Sprint ($299):</strong> One-time PayPal payment link; include your work email/company name in the checkout note if prompted.</li>
+            <li><strong>Recovery Queue ($850/mo):</strong> Recurring PayPal Business subscription (auto-pauses after 1 missed billing cycle). Save your <strong>Subscription ID</strong> shown on approval.</li>
+            <li><strong>Key Provisioning:</strong> After settlement clears, email <a href="mailto:ap@vendorcreditai.online" style="color:#6ee7b7;">ap@vendorcreditai.online</a> with your payer email, entity name, and PayPal transaction/subscription ID to receive your <strong>Client Portal</strong> URL and access key (typically within one business day).</li>
+            <li><strong>Security &amp; Scope:</strong> Submitted claims target a 6-hour HITL review; we never request changes to supplier bank routing details. Plan fees are final sale once delivered; success fees apply only to verified credits within the 90-day attribution window.</li>
           </ol>
         </div>
       </div>
@@ -323,8 +335,8 @@
               <li>Audit scope; upgrade to enable outreach</li>
             </ul>
           </div>
-          <a class="btn btn-ghost pay-link" href="REPLACE_WITH_WISE_SPRINT_LINK" data-plan="AP Recovery Sprint ($299)" target="_blank" rel="noopener noreferrer">
-            Continue with Wise ($299)
+          <a class="btn btn-ghost pay-link" href="https://www.paypal.com/ncp/payment/YHQQ24NR35RWS" data-plan="AP Recovery Sprint ($299)" target="_blank" rel="noopener noreferrer">
+            Pay $299 with PayPal
           </a>
         </article>
 
@@ -340,9 +352,10 @@
               <li>Claim status tracking and audit log</li>
             </ul>
           </div>
-          <a class="btn pay-link" href="REPLACE_WITH_WISE_MONTHLY_850_LINK" data-plan="Monthly ($850/mo)" target="_blank" rel="noopener noreferrer">
-            Continue with Wise ($850/mo)
-          </a>
+          <div>
+            <div class="paypal-wrap" id="paypal-button-container-P-45P018240H4169429NM3G3NQ"></div>
+            <div class="paypal-note">Recurring PayPal subscription • Auto-pauses after 1 missed cycle</div>
+          </div>
         </article>
 
         <article class="plan featured">
@@ -357,11 +370,13 @@
               <li>Priority onboarding and dispute support</li>
             </ul>
           </div>
-          <a class="btn pay-link" href="REPLACE_WITH_WISE_ANNUAL_8500_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
-            Continue with Wise ($8,500/yr)
+          <a class="btn pay-link" href="REPLACE_WITH_PAYPAL_ANNUAL_8500_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
+            Annual Plan — Link Pending
           </a>
         </article>
       </div>
+
+      <div id="paypalSubReceipt" class="sub-receipt" role="status" aria-live="polite"></div>
 
       <div id="vca-final-sale-disclosure" class="disclosure">
         <label for="finalSaleAck">
@@ -385,8 +400,7 @@
       <span>VendorCredit AI • Illustrative figures shown</span>
       <div>
         <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms &amp; NDA</a> •
-        <a href="portal.html">Portal</a> •
-        <a href="admin.html">Admin</a> •
+        <a href="portal.html">Client Portal</a> •
         <a href="mailto:ap@vendorcreditai.online">ap@vendorcreditai.online</a>
       </div>
     </footer>
@@ -394,6 +408,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="https://www.paypal.com/sdk/js?client-id=BAA-fopwoPuqXkxsiIT6piw2oBD04EZr7LKMxGNbOaFQBKuu9C4LiqzyQ9B-yUoDRtg_3q-Nh6TrZTiqI8&vault=true&intent=subscription" data-sdk-integration-source="button-factory"></script>
   <script>
     const SAMPLES = [
       { vendor: "Global Supply Co", ref: "INV-10482", type: "duplicate", label: "Duplicate Payment", amount: 4620.00 },
@@ -404,12 +419,23 @@
     const sampleBody = document.getElementById("sampleBody");
     const finalSaleAck = document.getElementById("finalSaleAck");
     const toast = document.getElementById("toast");
+    const subReceipt = document.getElementById("paypalSubReceipt");
 
     function showToast(msg) {
       toast.textContent = msg;
       toast.style.display = "block";
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { toast.style.display = "none"; }, 3400);
+      showToast._t = setTimeout(() => { toast.style.display = "none"; }, 4500);
+    }
+
+    function requireAck(e) {
+      if (!finalSaleAck.checked) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        finalSaleAck.focus();
+        showToast("Please confirm the Terms & Billing acknowledgment before continuing.");
+        return false;
+      }
+      return true;
     }
 
     function renderSamples(filter) {
@@ -435,21 +461,48 @@
 
     document.querySelectorAll(".pay-link").forEach(link => {
       link.addEventListener("click", (e) => {
-        if (!finalSaleAck.checked) {
-          e.preventDefault();
-          finalSaleAck.focus();
-          showToast("Please confirm the Terms & Billing acknowledgment before continuing.");
-          return;
-        }
+        if (!requireAck(e)) return;
         const href = link.getAttribute("href") || "";
         if (href.startsWith("REPLACE_WITH_")) {
           e.preventDefault();
-          showToast(`Configure the Wise payment link for "${link.dataset.plan}" before publishing.`);
+          showToast(`Configure the PayPal link for "${link.dataset.plan}" before publishing.`);
         }
       });
     });
 
     renderSamples("all");
+
+    if (window.paypal && typeof window.paypal.Buttons === "function") {
+      paypal.Buttons({
+        style: {
+          shape: "rect",
+          color: "blue",
+          layout: "horizontal",
+          label: "subscribe"
+        },
+        onClick: function(data, actions) {
+          if (!requireAck()) return actions.reject();
+          return actions.resolve();
+        },
+        createSubscription: function(data, actions) {
+          return actions.subscription.create({
+            plan_id: "P-45P018240H4169429NM3G3NQ"
+          });
+        },
+        onApprove: function(data) {
+          const id = data.subscriptionID || "";
+          if (subReceipt) {
+            subReceipt.style.display = "block";
+            subReceipt.innerHTML = `
+              <strong>Subscription Approved:</strong> ID <code>${id}</code>.
+              Email <a href="mailto:ap@vendorcreditai.online?subject=Recovery%20Queue%20Subscription%20${encodeURIComponent(id)}" style="color:#6ee7b7;">ap@vendorcreditai.online</a>
+              with your work email to receive your Client Portal access key.
+            `;
+          }
+          showToast(`Subscription approved (${id}). Email ap@vendorcreditai.online for portal access.`);
+        }
+      }).render("#paypal-button-container-P-45P018240H4169429NM3G3NQ");
+    }
   </script>
 </body>
 </html>
