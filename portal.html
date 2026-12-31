@@ -61,6 +61,7 @@
     .status[data-type="error"] { border-color: var(--danger); color: #fca5a5; }
     .helper-links { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
     .helper-links a { color: var(--accent-hover); text-decoration: none; }
+    .guide-list { margin-left: 18px; display: grid; gap: 6px; font-size: 13px; color: #cbd5e1; }
   </style>
 </head>
 <body>
@@ -69,23 +70,23 @@
       <a class="brand" href="index.html">VendorCredit<span>AI</span></a>
       <div class="tabs">
         <button type="button" class="tab active" data-tab="client">Client Portal</button>
-        <button type="button" class="tab" data-tab="admin">Admin HITL Queue</button>
-        <a class="tab" href="index.html">Back to Offers</a>
+        <button type="button" class="tab" data-tab="admin">Claims Queue</button>
+        <a class="tab" href="index.html">Plans</a>
       </div>
     </header>
 
     <section data-panel="client">
       <div id="clientLoginBox" class="card">
-        <h1>Payment-Locked Client Access</h1>
-        <p class="muted">Enter the email and access key issued after your Wise payment clears in <code>PaidClients</code>.</p>
+        <h1>Client Portal Sign-In</h1>
+        <p class="muted">Enter the work email and access key provided after account activation.</p>
         <form id="clientLoginForm" class="inline-form">
           <input type="email" id="clientEmail" required placeholder="buyer@company.com" autocomplete="email" />
           <input type="text" id="clientAccessKey" required placeholder="VCA-XXXX-XXXX" autocomplete="off" />
-          <button type="submit" class="btn">Unlock Portal</button>
+          <button type="submit" class="btn">Continue</button>
         </form>
         <div id="clientLoginStatus" class="status" role="status"></div>
         <div class="helper-links">
-          <a href="index.html#offers">View payment options</a>
+          <a href="index.html#offers">View plans</a>
           <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms, Policies &amp; Mutual NDA</a>
         </div>
       </div>
@@ -93,39 +94,39 @@
       <div id="clientWorkspace" hidden>
         <div class="card row-between">
           <div>
-            <h2>Active Recovery Workspace</h2>
+            <h2>Recovery Workspace</h2>
             <div class="inline-form" style="margin-top:6px;">
               <span id="activeClientBadge" class="pill">Locked</span>
-              <span id="invoiceCapBadge" class="pill">Invoice Cap: 500/batch</span>
-              <span id="espCapBadge" class="pill">ESP Guard: Opt-In &amp; Paced</span>
+              <span id="invoiceCapBadge" class="pill">Batch limit: 500</span>
+              <span id="espCapBadge" class="pill">Outreach: Opt-In Verified</span>
             </div>
           </div>
-          <button type="button" id="lockPortalBtn" class="btn ghost sm">Lock Session</button>
+          <button type="button" id="lockPortalBtn" class="btn ghost sm">Sign Out</button>
         </div>
 
         <div id="sprintScopeNotice" class="notice" hidden>
-          <span><strong>Audit-only Sprint active:</strong> Up to 250 invoices, capped at 10 findings; upgrade to queue supplier claims.</span>
+          <span><strong>Sprint plan:</strong> Up to 250 invoices per batch and 10 findings; upgrade to enable supplier outreach.</span>
           <a class="btn sm" href="index.html#offers">Upgrade Plan</a>
         </div>
 
         <div class="card">
-          <h2>How to Submit Invoices (Guided Order)</h2>
+          <h2>Workflow</h2>
           <ol class="guide-list">
-            <li><strong>Save suppliers once</strong> in Section 2 (vendor name, AR email, portal/EDI note, and default AP alias).</li>
-            <li><strong>Scan PDFs &amp; CSVs</strong> in Section 3 (CSVs scan locally in browser; PDFs route through <code>vca-pdf-proxy</code> in transient memory with no client-side secret keys).</li>
-            <li><strong>Filter &amp; load a finding</strong> into Section 4, verify supplier opt-in &amp; anti-ban pacing, confirm final-sale terms, and queue for HITL review.</li>
+            <li><strong>Add suppliers</strong> once in Section 2 with billing contact details and default reply-to address.</li>
+            <li><strong>Upload CSVs and PDFs</strong> in Section 3 to extract references and amounts for review.</li>
+            <li><strong>Submit claims</strong> in Section 4 with supplier opt-in confirmation and billing terms acknowledgment.</li>
           </ol>
         </div>
 
         <div class="card">
-          <h2>1. Interactive Recovery Analytics (Exact Cent Math)</h2>
-          <p class="muted">Calculated live from your local CSV/PDF scan and active plan fee rate (10% monthly, 7.5% annual, 0% audit-only; 90-day attribution window).</p>
+          <h2>1. Recovery Summary</h2>
+          <p class="muted">Estimates update from your uploaded files and plan fee rate (10% monthly, 7.5% annual, 0% audit sprint; 90-day attribution window).</p>
           <div class="kpis">
             <div class="kpi"><strong id="kpiScanned">0</strong><span>Invoices Scanned</span></div>
             <div class="kpi"><strong id="kpiFindings">0</strong><span>Findings</span></div>
-            <div class="kpi"><strong id="kpiGross">USD 0.00</strong><span>Gross Potential</span></div>
-            <div class="kpi"><strong id="kpiFee">USD 0.00 (0.0%)</strong><span>Est. Success Fee</span></div>
-            <div class="kpi"><strong id="kpiNet">USD 0.00</strong><span>Est. Net Credit</span></div>
+            <div class="kpi"><strong id="kpiGross">USD 0.00</strong><span>Estimated Credits</span></div>
+            <div class="kpi"><strong id="kpiFee">USD 0.00 (0.0%)</strong><span>Estimated Fee</span></div>
+            <div class="kpi"><strong id="kpiNet">USD 0.00</strong><span>Estimated Net</span></div>
           </div>
           <div class="chart-box">
             <svg id="breakdownChart" viewBox="0 0 520 165" width="100%" height="165" role="img" aria-label="Discrepancy breakdown chart"></svg>
@@ -133,22 +134,22 @@
         </div>
 
         <div class="card">
-          <h2>2. Supplier Directory (One-Time Add / Edit)</h2>
-          <p class="muted">Save supplier AR emails or portal notes once and reuse them on future claims. Avoids cold scraping and tracks suppression/opt-in status.</p>
+          <h2>2. Supplier Directory</h2>
+          <p class="muted">Save billing contacts once to reuse across claims and track outreach preferences.</p>
           <form id="supplierForm">
             <input type="hidden" id="supId" />
             <div class="grid-2">
               <label>Vendor Name <input type="text" id="supVendor" required placeholder="Global Supply Co" /></label>
               <label>Billing Email <input type="email" id="supEmail" placeholder="ar@globalsupply.com" /></label>
-              <label>Portal / Phone Note <input type="text" id="supNote" placeholder="Portal URL or EDI ID" /></label>
-              <label>Default Client Alias <input type="email" id="supAlias" placeholder="ap-recovery@company.com" /></label>
-              <label>Default Currency <input type="text" id="supCurrency" maxlength="3" value="USD" /></label>
+              <label>Alternative Contact <input type="text" id="supNote" placeholder="Portal URL or EDI ID" /></label>
+              <label>Default Reply-To Email <input type="email" id="supAlias" placeholder="ap-recovery@company.com" /></label>
+              <label>Currency <input type="text" id="supCurrency" maxlength="3" value="USD" /></label>
               <label>
-                Opt-In / Suppression Status
+                Outreach Preference
                 <select id="supOptInState">
-                  <option value="attested_opt_in">Attested Opt-In / Active AP Relationship</option>
-                  <option value="client_self_send_only">Client Self-Send Only (No Automated Outreach)</option>
-                  <option value="suppressed">Suppressed / Bounced (Do Not Contact)</option>
+                  <option value="attested_opt_in">Opt-In Confirmed / Active Account</option>
+                  <option value="client_self_send_only">Self-Send Only</option>
+                  <option value="suppressed">Do Not Contact</option>
                 </select>
               </label>
             </div>
@@ -157,15 +158,15 @@
           <div id="supplierStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Vendor</th><th>Billing Email</th><th>Channel Note</th><th>Alias / CC</th><th>ESP Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Vendor</th><th>Billing Email</th><th>Contact Note</th><th>Reply-To</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody id="suppliersBody"></tbody>
             </table>
           </div>
         </div>
 
         <div class="card">
-          <h2>3. Local CSV Audit &amp; Proxy PDF Scanner</h2>
-          <p class="muted">CSVs scan 100% locally across multiple ERP exports. PDFs route over HTTPS via <code>vca-pdf-proxy</code> to FastAPI (<code>credit-recovery-saas</code>) for transient in-memory text extraction.</p>
+          <h2>3. File Scanner (CSV &amp; PDF)</h2>
+          <p class="muted">Analyze CSV exports and PDF invoices to surface reference numbers and amounts before queuing a claim.</p>
           <div class="filters">
             <button type="button" class="chart-filter active" data-filter="all">All</button>
             <button type="button" class="chart-filter" data-filter="Duplicate Payment">Duplicates</button>
@@ -173,14 +174,14 @@
             <button type="button" class="chart-filter" data-filter="Unit Price Overcharge">Overcharges</button>
           </div>
           <div class="grid-2">
-            <label>CSV Ledger Export(s) <input type="file" id="csvInput" accept=".csv,text/csv" multiple /></label>
-            <label>Invoice / Credit Memo PDF(s) <input type="file" id="pdfInput" accept="application/pdf" multiple /></label>
+            <label>CSV Exports <input type="file" id="csvInput" accept=".csv,text/csv" multiple /></label>
+            <label>Invoice / Credit Memo PDFs <input type="file" id="pdfInput" accept="application/pdf" multiple /></label>
           </div>
           <div class="inline-form">
-            <button type="button" id="scanPdfBtn" class="btn sm">Scan PDFs via Proxy</button>
-            <button type="button" id="applyPdfToClaimBtn" class="btn ghost sm">Load PDF Totals into Claim</button>
+            <button type="button" id="scanPdfBtn" class="btn sm">Scan PDFs</button>
+            <button type="button" id="applyPdfToClaimBtn" class="btn ghost sm">Apply Totals to Claim</button>
           </div>
-          <pre id="pdfScanOutput">No PDFs scanned yet (transient memory parsing only).</pre>
+          <pre id="pdfScanOutput">No PDFs scanned yet.</pre>
           <div id="csvUploadStatus" class="status" role="status"></div>
           <div class="table-wrap">
             <table>
@@ -191,20 +192,20 @@
         </div>
 
         <div class="card">
-          <h2>4. Submit Claim for HITL Approval (ESP Anti-Ban Guarded)</h2>
-          <p class="muted">Outbound supplier outreach is paced per domain/supplier, uses a verified client alias (never cold scraping), and requires opt-in attestation for Managed sends.</p>
+          <h2>4. Submit Claim for Review</h2>
+          <p class="muted">Claims are human-reviewed within 6 hours before any supplier outreach is sent. Managed sends require recorded supplier opt-in and a verified AP reply-to address.</p>
           <form id="claimForm">
             <div class="grid-2">
               <label>
-                Quick-Fill From Saved Supplier
+                Saved Supplier
                 <select id="claimSupplierSelect"><option value="">-- Optional --</option></select>
               </label>
-              <label>Restricted AP Alias (Reply-To / CC) <input type="email" id="claimAlias" required placeholder="ap-recovery@company.com" /></label>
+              <label>Your AP Reply-To Email <input type="email" id="claimAlias" required placeholder="ap-recovery@company.com" /></label>
               <label>Vendor Name <input type="text" id="claimVendor" required placeholder="Global Supply Co" /></label>
               <label>Supplier Billing Email <input type="email" id="claimVendorEmail" placeholder="ar@globalsupply.com" /></label>
-              <label>Non-Email Channel Note <input type="text" id="claimVendorContactNote" placeholder="Portal URL, EDI, or phone" /></label>
+              <label>Alternative Contact (Portal / EDI / Phone) <input type="text" id="claimVendorContactNote" placeholder="Portal URL, EDI, or phone" /></label>
               <label>Invoice / Credit Ref # <input type="text" id="claimRef" required placeholder="INV-10482" /></label>
-              <label>Statement / PO Proof Ref <input type="text" id="claimProofRef" placeholder="PO-8821" /></label>
+              <label>Statement / PO Reference <input type="text" id="claimProofRef" placeholder="PO-8821" /></label>
               <label>
                 Issue Type
                 <select id="claimType">
@@ -215,29 +216,26 @@
               </label>
               <label>Currency <input type="text" id="claimCurrency" maxlength="3" value="USD" /></label>
               <label>Estimated Credit Amount <input type="number" id="claimAmount" step="0.01" min="0" required placeholder="4620.00" /></label>
-              <label>
-                Opt-In Source / Proof
-                <input type="text" id="claimOptInSource" placeholder="MSA clause / AP onboarding attestation" />
-              </label>
+              <label>Opt-In Reference <input type="text" id="claimOptInSource" placeholder="Contract clause or AP confirmation" /></label>
             </div>
-            <label style="margin-top:12px;">Supporting Notes <textarea id="claimNotes" placeholder="PO number, statement date, remittance details."></textarea></label>
+            <label style="margin-top:12px;">Notes <textarea id="claimNotes" placeholder="PO number, statement date, or remittance notes."></textarea></label>
 
             <label class="check-label">
               <input type="checkbox" id="claimOptInConfirmed" required />
-              <span><strong>ESP Anti-Ban &amp; Opt-In Attestation:</strong> I confirm this supplier has an existing AP relationship/opt-in, is not on a bounce/unsubscribe suppression list, and outreach will stay within paced per-domain limits.</span>
+              <span><strong>Supplier Opt-In Confirmation:</strong> This supplier has an active billing relationship and is not on an opt-out list.</span>
             </label>
 
             <div class="warn-box">
               <label class="check-label" style="margin-top:0;color:#fef3c7;">
                 <input type="checkbox" id="claimFinalSaleAck" required />
                 <span>
-                  <strong>Final-Sale, No-Refund &amp; 90-Day Cutoff Acknowledgment:</strong> All plan and onboarding fees are final sale once delivered; success fees apply to verified credits within the 90-day attribution window per our
+                  <strong>Terms Acknowledgment:</strong> Plan fees are final sale once delivered; success fees follow the 90-day attribution rules in our
                   <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms, Policies &amp; Mutual NDA</a>.
                 </span>
               </label>
             </div>
 
-            <div class="inline-form"><button type="submit" class="btn">Queue Claim for Review</button></div>
+            <div class="inline-form"><button type="submit" class="btn">Submit Claim</button></div>
           </form>
           <div id="claimStatus" class="status" role="status"></div>
         </div>
@@ -246,53 +244,53 @@
 
     <section data-panel="admin" hidden>
       <div class="card">
-        <h1>Admin HITL Queue</h1>
+        <h1>Operations Queue</h1>
         <div id="adminAuthBox">
-          <p class="muted">Enter your Apps Script <code>ADMIN_PASSCODE</code> (stored in Script Properties) to unlock the key generator and claims queue.</p>
+          <p class="muted">Enter the operations passcode to manage client keys and review submitted claims.</p>
           <form id="adminLoginForm" class="inline-form">
             <input type="password" id="adminPasscode" required placeholder="Admin passcode" />
-            <button type="submit" class="btn">Unlock &amp; Load Queue</button>
+            <button type="submit" class="btn">Unlock Queue</button>
           </form>
         </div>
         <div id="adminStatus" class="status" role="status"></div>
       </div>
 
       <div id="adminProvisionSection" class="card" hidden>
-        <h2>Provision Paid Client (After Payment Clears)</h2>
-        <p class="muted">Adds or updates the client in <code>PaidClients</code> and builds their portal login link + key to email or send.</p>
+        <h2>Provision Client Access</h2>
+        <p class="muted">Create or update a client record and generate onboarding details.</p>
         <form id="provisionClientForm">
           <div class="grid-2">
             <label>Client Email <input type="email" id="provEmail" required placeholder="buyer@company.com" /></label>
             <label>
               Plan
               <select id="provPlan">
-                <option value="sprint_299">AP Recovery Sprint ($299, audit-only)</option>
-                <option value="monthly_850" selected>HITL Recovery Queue ($850/mo + 10%)</option>
+                <option value="sprint_299">AP Recovery Sprint ($299)</option>
+                <option value="monthly_850" selected>Recovery Queue ($850/mo + 10%)</option>
                 <option value="annual_8500">Annual Recovery Plan ($8,500/yr + 7.5%)</option>
               </select>
             </label>
             <label>Status <select id="provStatus"><option value="active" selected>active</option><option value="paused">paused</option></select></label>
-            <label>Custom Access Key (optional) <input type="text" id="provKey" placeholder="Auto-generated if blank" /></label>
+            <label>Custom Access Key (optional) <input type="text" id="provKey" placeholder="Generated automatically if blank" /></label>
           </div>
-          <label class="check-label"><input type="checkbox" id="provRotateKey" /> Rotate access key if client already exists</label>
-          <div class="inline-form"><button type="submit" class="btn">Save Key &amp; Generate Invite</button></div>
+          <label class="check-label"><input type="checkbox" id="provRotateKey" /> Rotate access key for existing client</label>
+          <div class="inline-form"><button type="submit" class="btn">Save &amp; Generate Invite</button></div>
         </form>
         <div id="provisionStatus" class="status" role="status"></div>
         <div id="provisionOutputBox" hidden style="margin-top:12px;">
-          <label>Copy &amp; Send to Client <textarea id="provisionInviteText" readonly></textarea></label>
-          <div class="inline-form"><button type="button" id="copyInviteBtn" class="btn ghost sm">Copy Message</button></div>
+          <label>Client Invite <textarea id="provisionInviteText" readonly></textarea></label>
+          <div class="inline-form"><button type="button" id="copyInviteBtn" class="btn ghost sm">Copy Invite</button></div>
         </div>
       </div>
 
       <div id="adminQueueSection" class="card" hidden>
         <div class="row-between">
-          <h2>Submitted Claims (ESP Deliverability &amp; HITL Gate)</h2>
+          <h2>Submitted Claims</h2>
           <div class="actions-cell">
             <button type="button" id="refreshClaimsBtn" class="btn ghost sm">Refresh</button>
-            <button type="button" id="lockAdminBtn" class="btn ghost sm">Lock Admin</button>
+            <button type="button" id="lockAdminBtn" class="btn ghost sm">Lock</button>
           </div>
         </div>
-        <p class="muted" style="margin-top:6px;">Verify SPF/DKIM/DMARC alignment on the sending alias, confirm suppression checks, and pace sends (e.g., max 1–2 follow-ups per supplier thread) before approving.</p>
+        <p class="muted" style="margin-top:6px;">Confirm sender domain alignment, opt-in status, and follow-up pacing before approving outreach.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Claim ID</th><th>Client</th><th>Vendor &amp; Contact</th><th>Amount &amp; Fee</th><th>Status</th><th>Decision</th></tr></thead>
