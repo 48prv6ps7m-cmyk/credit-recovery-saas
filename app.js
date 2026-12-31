@@ -4,7 +4,7 @@
 
   const VCA_CONFIG = Object.freeze({
     // Set window.VCA_API_URL in portal.html or paste your live Apps Script /exec URL below
-    API_URL: window.VCA_API_URL || "https://script.google.com/macros/s/AKfycbwaIQRzGJb8ohxKQOT_paKbOr44ovuhr189gVWZeIcFl-upqJBBbK6uVwAVfw3jVmNyNg/exec",
+    API_URL: window.VCA_API_URL || "https://script.google.com/macros/s/AKfycbyoONocyDQXtd8IO_vH71fUpFwwjcsSEg1O90ZxjJAAhuR6GpiJm3jf6OYtkT032QTqRQ/exec",
     PDF_SCANNER_URL:
       window.VCA_PDF_SCANNER_URL ||
       "https://vca-pdf-proxy.eushanemckenzie17.workers.dev/scan-pdf",
