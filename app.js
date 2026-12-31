@@ -6,16 +6,39 @@ const VCA_CONFIG = Object.freeze({
   PDF_SCANNER_URL: "https://vca-pdf-proxy.eushanemckenzie17.workers.dev", // Cloudflare Worker proxy (no trailing slash)
   NOTION_TERMS_URL: "https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543",
   DOMAIN: "vendorcreditai.online",
+  TAT_HOURS: 6,
+  SLA_TARGET: "6h_hitl",
   TIERS: {
+    SPRINT_299: "sprint_299",
     STANDARD: "standard",
     MANAGED_8500: "managed_8500"
   }
+});
+
+const VCA_PLAN_LIMITS = Object.freeze({
+  sprint_299: { maxInvoices: 250, tatHours: 6, label: "Sprint (250/batch)" },
+  standard: { maxInvoices: 500, tatHours: 6, label: "Standard (500/batch)" },
+  managed_8500: { maxInvoices: 500, tatHours: 6, label: "Managed (500/batch)" }
 });
 
 const STORAGE_KEYS = Object.freeze({
   SUPPLIERS: "vca_suppliers_v1",
   PREFILL: "vca_prefill_claim_v1"
 });
+
+function getPlanLimit(tier) {
+  return VCA_PLAN_LIMITS[tier] || VCA_PLAN_LIMITS.standard;
+}
+
+function enforceBatchCap(tier, invoiceCount) {
+  const limit = getPlanLimit(tier);
+  if (invoiceCount > limit.maxInvoices) {
+    throw new Error(
+      `Batch exceeds ${limit.label} limit (${invoiceCount}/${limit.maxInvoices} invoices). Split your CSV/PDF upload or upgrade tiers.`
+    );
+  }
+  return limit;
+}
 
 function parseCsvText(csvText) {
   const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -66,13 +89,14 @@ async function scanPdfInvoice(file) {
   });
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) {
+  if (!res.ok || !data.ok) {
     throw new Error(data.detail || data.error || `PDF scanner error (${res.status})`);
   }
   return data;
 }
 
 function buildClientForwardableDraft(payload) {
+  const tatHours = payload.tatHours || VCA_CONFIG.TAT_HOURS;
   return [
     `To: ${payload.supplierEmail || "[supplier-email]"}`,
     `Subject: Claims Package — ${payload.clientName} (Ref: ${payload.claimRef})`,
@@ -81,6 +105,7 @@ function buildClientForwardableDraft(payload) {
     ``,
     `${payload.clientName} is sharing a formal claims verification package (Reference: ${payload.claimRef}).`,
     `Summary: ${payload.claimSummary || "Attached invoice & supporting documentation."}`,
+    `Review SLA: Target ${tatHours}-hour HITL review & verification turnaround.`,
     ``,
     `Please reply directly to ${payload.clientEmail} to confirm receipt or dispute details.`,
     `Note: Future automated status notices from VendorCredit AI are only sent if your organization opts in.`,
@@ -138,6 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const draftOutput = document.getElementById("draftOutput");
 
   let latestScanSummary = "";
+  let latestScannedCount = 0;
   let latestPdfResults = [];
   let suppliers = loadSuppliers();
 
@@ -155,13 +181,19 @@ document.addEventListener("DOMContentLoaded", () => {
   // Preselect tier from query string if present
   const params = new URLSearchParams(window.location.search);
   const queryTier = params.get("tier");
-  if (tierSelect && (queryTier === VCA_CONFIG.TIERS.STANDARD || queryTier === VCA_CONFIG.TIERS.MANAGED_8500)) {
+  if (tierSelect && Object.values(VCA_CONFIG.TIERS).includes(queryTier)) {
     tierSelect.value = queryTier;
   }
 
   const syncTierUi = () => {
-    if (tierSelect && managedOptInBox) {
-      managedOptInBox.style.display = tierSelect.value === VCA_CONFIG.TIERS.MANAGED_8500 ? "block" : "none";
+    const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
+    if (managedOptInBox) {
+      managedOptInBox.style.display = activeTier === VCA_CONFIG.TIERS.MANAGED_8500 ? "block" : "none";
+    }
+    const capBadge = document.getElementById("invoiceCapBadge");
+    if (capBadge) {
+      const limit = getPlanLimit(activeTier);
+      capBadge.textContent = `Invoice Cap: ${limit.maxInvoices}/batch · ${limit.tatHours}h TAT`;
     }
   };
   tierSelect?.addEventListener("change", syncTierUi);
@@ -266,10 +298,13 @@ document.addEventListener("DOMContentLoaded", () => {
     setVal("claimNotes", "Duplicate freight charge on INV-8841 ($1,450.00) + damaged pallet credit ($620.00).");
   });
 
-  // PDF Proxy scan (supports single #pdfInput in legacy view or multiple in portal.html)
+  // PDF Proxy scan
   async function runPdfScan() {
+    const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
     const files = Array.from(document.getElementById("pdfInput")?.files || []);
     if (!files.length) throw new Error("Select one or more PDF invoices first.");
+    enforceBatchCap(activeTier, files.length);
+
     if (pdfScanOutput) pdfScanOutput.textContent = `Scanning ${files.length} PDF(s) via vca-pdf-proxy...`;
 
     const results = [];
@@ -278,6 +313,7 @@ document.addEventListener("DOMContentLoaded", () => {
       results.push({ file: file.name, ...data });
     }
     latestPdfResults = results;
+    latestScannedCount = Math.max(latestScannedCount, results.length);
 
     const amounts = results.flatMap(r => r.signals?.amounts_found || []);
     if (amounts.length) {
@@ -312,8 +348,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (summaryEl && !summaryEl.value.trim()) summaryEl.value = line;
   });
 
-  // Combined CSV + PDF scan button
+  // Combined CSV + PDF scan button with batch cap enforcement
   scanBtn?.addEventListener("click", async () => {
+    const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
     const pdfFiles = Array.from(document.getElementById("pdfInput")?.files || []);
     const csvFiles = Array.from(document.getElementById("csvInput")?.files || []);
     const report = {};
@@ -323,9 +360,13 @@ document.addEventListener("DOMContentLoaded", () => {
       if (csvFiles.length) {
         const parsed = [];
         for (const f of csvFiles) parsed.push({ file: f.name, ...parseCsvText(await f.text()) });
+        const csvRows = parsed.reduce((s, x) => s + (x.rowCount || 0), 0);
+        enforceBatchCap(activeTier, csvRows);
+        latestScannedCount = csvRows;
         report.csv = parsed;
       }
       if (pdfFiles.length) {
+        enforceBatchCap(activeTier, pdfFiles.length);
         report.pdf = await runPdfScan();
       }
       if (!pdfFiles.length && !csvFiles.length) {
@@ -345,15 +386,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Claim / Onboarding submission with ESP anti-ban & final-sale guards
+  // Claim / Onboarding submission with batch cap, ESP anti-ban, SLA & final-sale guards
   form?.addEventListener("submit", async e => {
     e.preventDefault();
     try {
       const tier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
+      const planLimit = enforceBatchCap(tier, latestScannedCount);
+
       const supplierName = (document.getElementById("claimVendor")?.value || document.getElementById("supplierName")?.value || "").trim();
       const supplierEmail = (document.getElementById("claimVendorEmail")?.value || document.getElementById("supplierEmail")?.value || "").trim();
 
-      // ESP anti-ban: block automated/queued outreach if supplier is marked suppressed
       const matchedSupplier = suppliers.find(s =>
         (supplierEmail && s.email && s.email.toLowerCase() === supplierEmail.toLowerCase()) ||
         (supplierName && s.vendor.toLowerCase() === supplierName.toLowerCase())
@@ -376,11 +418,16 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const optInSourceInput = (document.getElementById("claimOptInSource")?.value || "").trim();
-      const claimSummary = (document.getElementById("claimSummary")?.value || document.getElementById("claimNotes")?.value || "").trim();
+      const baseSummary = (document.getElementById("claimSummary")?.value || document.getElementById("claimNotes")?.value || "").trim();
+      const slaNote = `SLA: ${planLimit.tatHours}h HITL TAT (cap ${planLimit.maxInvoices}/batch)`;
+      const claimSummary = baseSummary ? `${baseSummary} | ${slaNote}` : slaNote;
 
       const payload = {
         action: "log_onboarding",
         tier,
+        tatHours: planLimit.tatHours,
+        slaTarget: VCA_CONFIG.SLA_TARGET,
+        batchCap: planLimit.maxInvoices,
         claimRef: (document.getElementById("claimRef")?.value || "").trim(),
         clientName: (document.getElementById("clientName")?.value || "").trim(),
         clientEmail: (document.getElementById("clientEmail")?.value || "").trim(),
@@ -399,7 +446,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const result = await postToAppsScript(payload);
       if (submitOutput) submitOutput.textContent = JSON.stringify(result, null, 2);
-      setStatusBox(claimStatus, "Claim logged to OnboardingLog.", "ok");
+      setStatusBox(claimStatus, `Claim logged (${planLimit.tatHours}h TAT SLA).`, "ok");
     } catch (err) {
       if (submitOutput) submitOutput.textContent = `Error: ${err.message}`;
       setStatusBox(claimStatus, err.message, "error");
