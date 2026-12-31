@@ -1,15 +1,10 @@
-<<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VendorCredit AI — Recover Overpayments &amp; Unapplied Credits</title>
-  <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
-  <link rel="shortcut icon" href="/favicon.png" />
   <style>
-    <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
-    <link rel="shortcut icon" href="/favicon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
       --bg: #020617;
@@ -271,6 +266,9 @@
     footer a { color: var(--muted); text-decoration: none; }
     footer a:hover { color: #fff; }
   </style>
+  <link rel="icon" href="/favicon.png" sizes="48x48" type="image/png" />
+  <link rel="shortcut icon" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 </head>
 <body>
   <div class="wrap">
@@ -396,7 +394,7 @@
               <li>Priority onboarding and dispute support</li>
             </ul>
           </div>
-          <a class="btn pay-link" href="REPLACE_WITH_PAYPAL_ANNUAL_8500_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
+          <a class="btn pay-link" href="REPLACE_WITH_PAYPAL_ANNUAL_8500_LINK" data-plan="Annual ($8,500/yr)" data-pending="true" target="_blank" rel="noopener noreferrer">
             Annual Plan — Link Pending
           </a>
         </article>
@@ -447,6 +445,15 @@
     const toast = document.getElementById("toast");
     const subReceipt = document.getElementById("paypalSubReceipt");
 
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function showToast(msg) {
       toast.textContent = msg;
       toast.style.display = "block";
@@ -468,9 +475,9 @@
       const rows = filter === "all" ? SAMPLES : SAMPLES.filter(s => s.type === filter);
       sampleBody.innerHTML = rows.map(r => `
         <tr>
-          <td><strong>${r.vendor}</strong></td>
-          <td>${r.ref}</td>
-          <td><span class="tag">${r.label}</span></td>
+          <td><strong>${escapeHtml(r.vendor)}</strong></td>
+          <td>${escapeHtml(r.ref)}</td>
+          <td><span class="tag">${escapeHtml(r.label)}</span></td>
           <td>$${r.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
           <td><a class="btn btn-sm btn-ghost" href="portal.html">Review in Portal</a></td>
         </tr>
@@ -489,9 +496,9 @@
       link.addEventListener("click", (e) => {
         if (!requireAck(e)) return;
         const href = link.getAttribute("href") || "";
-        if (href.startsWith("REPLACE_WITH_")) {
+        if (link.dataset.pending === "true" || href.startsWith("REPLACE_WITH_")) {
           e.preventDefault();
-          showToast(`Configure the PayPal link for "${link.dataset.plan}" before publishing.`);
+          showToast(`Annual PayPal checkout link is still pending. Email ap@vendorcreditai.online to invoice.`);
         }
       });
     });
@@ -516,12 +523,12 @@
           });
         },
         onApprove: function(data) {
-          const id = data.subscriptionID || "";
+          const id = String(data.subscriptionID || "");
           if (subReceipt) {
             subReceipt.style.display = "block";
             subReceipt.innerHTML = `
-              <strong>Subscription Approved:</strong> ID <code>${id}</code>.
-              Email <a href="mailto:ap@vendorcreditai.online?subject=Recovery%20Queue%20Subscription%20${encodeURIComponent(id)}" style="color:#6ee7b7;">ap@vendorcreditai.online</a>
+              <strong>Subscription Approved:</strong> ID <code>${escapeHtml(id)}</code>.
+              Email <a href="mailto:ap@vendorcreditai.online?subject=${encodeURIComponent("Recovery Queue Subscription " + id)}" style="color:#6ee7b7;">ap@vendorcreditai.online</a>
               with your work email to receive your Client Portal access key.
             `;
           }
