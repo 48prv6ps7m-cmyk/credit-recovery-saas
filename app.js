@@ -1,861 +1,539 @@
-// app.js — Full VendorCredit AI frontend controller
-const VCA_CONFIG = Object.freeze({
-  API_URL: "https://script.google.com/macros/s/AKfycbxXDgilpCIusGEhHIXfOpI9ttE2ter7vj5JNm7WZipjYtfoe07Lqh9nvqEajftM41cJhA/exec",
-  PDF_SCANNER_URL: "https://vca-pdf-proxy.eushanemckenzie17.workers.dev",
-  NOTION_TERMS_URL: "https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543",
-  DOMAIN: "vendorcreditai.online",
-  TAT_HOURS: 6,
-  SLA_TARGET: "6h_hitl",
-  TIERS: {
-    SPRINT_299: "sprint_299",
-    STANDARD: "standard",
-    MANAGED_8500: "managed_8500"
-  }
-});
+/* VendorCredit AI — Portal & Scanner Client (app.js) */
+(function () {
+  "use strict";
 
-const VCA_PLAN_LIMITS = Object.freeze({
-  sprint_299: { maxInvoices: 250, tatHours: 6, label: "Sprint (250/batch)", feeRate: 0 },
-  standard: { maxInvoices: 500, tatHours: 6, label: "Standard (500/batch)", feeRate: 0.10 },
-  monthly_850: { maxInvoices: 500, tatHours: 6, label: "Monthly (500/batch)", feeRate: 0.10 },
-  managed_8500: { maxInvoices: 500, tatHours: 6, label: "Managed (500/batch)", feeRate: 0.075 },
-  annual_8500: { maxInvoices: 500, tatHours: 6, label: "Annual (500/batch)", feeRate: 0.075 }
-});
+  const VCA_CONFIG = Object.freeze({
+    // Replace with your live Google Apps Script Web App /exec URL if not set on window
+    API_URL:
+      window.VCA_API_URL ||
+      "https://script.google.com/macros/s/REPLACE_WITH_DEPLOYED_WEB_APP_ID/exec",
+    PDF_SCANNER_URL:
+      window.VCA_PDF_SCANNER_URL ||
+      "https://vca-pdf-proxy.eushanemckenzie17.workers.dev/scan-pdf",
+    FLY_SCANNER_URL:
+      window.VCA_FLY_SCANNER_URL ||
+      "https://credit-recovery-saas.fly.dev/scan-pdf",
+    PORTAL_URL: "https://vendorcreditai.online/portal.html",
+    PDF_ACCESS_KEY: window.VCA_PDF_ACCESS_KEY || "",
+    STORAGE_KEYS: {
+      SESSION: "vca_session_v1",
+      SUPPLIERS: "vca_suppliers_v1",
+      CLAIMS_CACHE: "vca_claims_cache_v1",
+    },
+  });
 
-const STORAGE_KEYS = Object.freeze({
-  SUPPLIERS: "vca_suppliers_v1",
-  CLIENT_SESSION: "vca_client_session_v1",
-  ADMIN_PASSCODE: "vca_admin_passcode_v1"
-});
+  const PLAN_META = Object.freeze({
+    sprint_0: { label: "Audit Sprint", feeRate: 0.0, batchLimit: 250, isSprint: true },
+    monthly_850: { label: "Monthly Recovery", feeRate: 0.1, batchLimit: 500, isSprint: false },
+    annual_8500: { label: "Annual Recovery", feeRate: 0.075, batchLimit: 2000, isSprint: false },
+    enterprise: { label: "Enterprise", feeRate: 0.075, batchLimit: 10000, isSprint: false },
+  });
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function getPlanLimit(tier) {
-  return VCA_PLAN_LIMITS[tier] || VCA_PLAN_LIMITS.standard;
-}
-
-function getEffectiveCap(tier) {
-  const sessionCap = Number(window.vcaActiveSession?.batchCap);
-  if (sessionCap > 0) return sessionCap;
-  return getPlanLimit(tier).maxInvoices;
-}
-
-function enforceBatchCap(tier, invoiceCount) {
-  const limit = getPlanLimit(tier);
-  const maxInvoices = getEffectiveCap(tier);
-  if (invoiceCount > maxInvoices) {
-    throw new Error(
-      `Batch exceeds ${limit.label} limit (${invoiceCount}/${maxInvoices} invoices). Split your CSV/PDF upload or upgrade tiers.`
-    );
-  }
-  return { ...limit, maxInvoices };
-}
-
-function parseCsvText(csvText) {
-  const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (lines.length < 2) return { headers: [], rows: [], rowCount: 0, totalAmount: 0 };
-
-  const splitRow = line => {
-    const out = [];
-    let cur = "";
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') inQuotes = !inQuotes;
-      else if (ch === "," && !inQuotes) {
-        out.push(cur.trim());
-        cur = "";
-      } else cur += ch;
-    }
-    out.push(cur.trim());
-    return out;
+  const state = {
+    session: loadJson(VCA_CONFIG.STORAGE_KEYS.SESSION, null),
+    suppliers: loadJson(VCA_CONFIG.STORAGE_KEYS.SUPPLIERS, []),
+    claims: loadJson(VCA_CONFIG.STORAGE_KEYS.CLAIMS_CACHE, []),
+    findings: [],
+    activeFilter: "all",
+    latestPdfScanResults: [],
   };
 
-  const headers = splitRow(lines[0]);
-  const rows = lines.slice(1).map(line => {
-    const vals = splitRow(line);
-    const obj = {};
-    headers.forEach((h, idx) => { obj[h] = vals[idx] ?? ""; });
-    return obj;
-  });
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
 
-  const amountKey = headers.find(h => /amount|total|balance|claim/i.test(h));
-  const totalAmount = amountKey
-    ? rows.reduce((sum, r) => sum + (parseFloat(String(r[amountKey]).replace(/[^0-9.-]/g, "")) || 0), 0)
-    : 0;
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Ignore storage quota errors in private browsing
+    }
+  }
 
-  return { headers, rows, rowCount: rows.length, totalAmount: Number(totalAmount.toFixed(2)) };
-}
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
 
-function buildFindingsFromCsv(parsedFiles) {
-  const findings = [];
-  const seenRefs = new Map();
-
-  parsedFiles.forEach(fileObj => {
-    const headers = fileObj.headers || [];
-    const vendorKey = headers.find(h => /vendor|supplier|name/i.test(h));
-    const refKey = headers.find(h => /ref|invoice|inv|doc|memo|po/i.test(h));
-    const amtKey = headers.find(h => /amount|total|balance|claim/i.test(h));
-
-    (fileObj.rows || []).forEach((row, idx) => {
-      const vendor = (vendorKey ? row[vendorKey] : "") || fileObj.file || "Vendor";
-      const ref = (refKey ? row[refKey] : "") || `ROW-${idx + 1}`;
-      const amount = amtKey ? (parseFloat(String(row[amtKey]).replace(/[^0-9.-]/g, "")) || 0) : 0;
-      const key = `${vendor.toLowerCase()}|${ref.toLowerCase()}`;
-
-      let type = "Unit Price Overcharge";
-      if (amount < 0 || /credit|cm/i.test(ref)) type = "Unapplied Credit";
-      else if (seenRefs.has(key)) type = "Duplicate Payment";
-
-      seenRefs.set(key, true);
-      if (amount !== 0 || type === "Duplicate Payment") {
-        findings.push({
-          id: `f_${fileObj.file}_${idx}`,
-          vendor,
-          ref,
-          type,
-          amount: Math.abs(amount)
-        });
+  function firstEl(selectors) {
+    for (const sel of selectors) {
+      try {
+        const el = document.querySelector(sel);
+        if (el) return el;
+      } catch {
+        // Ignore invalid selector in older browsers
       }
-    });
-  });
-
-  return findings;
-}
-
-async function scanPdfInvoice(file) {
-  const formData = new FormData();
-  formData.append("file", file);
-
-  const headers = {};
-  const sessionKey = window.vcaActiveSession?.accessKey || sessionStorage.getItem("vca_pdf_access_key") || "";
-  if (sessionKey) headers["X-Access-Key"] = sessionKey;
-
-  const res = await fetch(`${VCA_CONFIG.PDF_SCANNER_URL}/scan-pdf`, {
-    method: "POST",
-    headers,
-    body: formData
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.ok) {
-    throw new Error(data.detail || data.error || `PDF scanner error (${res.status})`);
-  }
-  return data;
-}
-
-function buildClientForwardableDraft(payload) {
-  const tatHours = payload.tatHours || VCA_CONFIG.TAT_HOURS;
-  return [
-    `To: ${payload.supplierEmail || "[supplier-email]"}`,
-    `Subject: Claims Package — ${payload.clientName} (Ref: ${payload.claimRef})`,
-    ``,
-    `Hello ${payload.supplierName} Accounts Receivable / Claims Team,`,
-    ``,
-    `${payload.clientName} is sharing a formal claims verification package (Reference: ${payload.claimRef}).`,
-    `Summary: ${payload.claimSummary || "Attached invoice & supporting documentation."}`,
-    `Review SLA: Target ${tatHours}-hour HITL review & verification turnaround.`,
-    ``,
-    `Please reply directly to ${payload.clientEmail} to confirm receipt or dispute details.`,
-    `Terms & Policies: ${VCA_CONFIG.NOTION_TERMS_URL}`
-  ].join("\n");
-}
-
-async function postToAppsScript(body) {
-  if (!VCA_CONFIG.API_URL || VCA_CONFIG.API_URL.includes("REPLACE_WITH_")) {
-    throw new Error("Set VCA_CONFIG.API_URL to your deployed Apps Script Web App URL.");
-  }
-  const res = await fetch(VCA_CONFIG.API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(body)
-  });
-  const text = await res.text();
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error("Apps Script returned non-JSON response. Check Web App deployment permissions.");
-  }
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || `Apps Script rejected request (${res.status}).`);
-  }
-  return data;
-}
-
-function loadSuppliers() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.SUPPLIERS) || "[]"); }
-  catch { return []; }
-}
-
-function saveSuppliers(list) {
-  try { localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(list)); } catch {}
-}
-
-function readClientSession() {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEYS.CLIENT_SESSION);
-    if (!raw) return null;
-    const session = JSON.parse(raw);
-    if (!session?.email || session.status !== "active") return null;
-    return session;
-  } catch {
+    }
     return null;
   }
-}
 
-function writeClientSession(session) {
-  sessionStorage.setItem(STORAGE_KEYS.CLIENT_SESSION, JSON.stringify(session));
-}
-
-function clearClientSession() {
-  sessionStorage.removeItem(STORAGE_KEYS.CLIENT_SESSION);
-  sessionStorage.removeItem("vca_pdf_access_key");
-  window.vcaActiveSession = null;
-}
-
-function setStatusBox(el, message, type = "ok") {
-  if (!el) return;
-  el.textContent = message;
-  el.dataset.type = type;
-  el.style.display = "block";
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  const tierSelect = document.getElementById("tierSelect");
-  const managedOptInBox = document.getElementById("managedOptInBox");
-  const scanBtn = document.getElementById("scanBtn");
-  const scanPdfBtn = document.getElementById("scanPdfBtn");
-  const applyPdfToClaimBtn = document.getElementById("applyPdfToClaimBtn");
-  const pdfScanOutput = document.getElementById("pdfScanOutput");
-  const scanOutput = document.getElementById("scanOutput");
-  const csvInput = document.getElementById("csvInput");
-  const csvUploadStatus = document.getElementById("csvUploadStatus");
-  const findingsBody = document.getElementById("findingsBody");
-  const breakdownChart = document.getElementById("breakdownChart");
-  const form = document.getElementById("onboardingForm") || document.getElementById("claimForm");
-  const submitOutput = document.getElementById("submitOutput");
-  const claimStatus = document.getElementById("claimStatus");
-  const draftOutput = document.getElementById("draftOutput");
-
-  let latestScanSummary = "";
-  let latestScannedCount = 0;
-  let latestPdfResults = [];
-  let findings = [];
-  let activeFindingFilter = "all";
-  let suppliers = loadSuppliers();
-
-  // Portal tab switching
-  const tabButtons = document.querySelectorAll(".tab[data-tab]");
-  const panels = document.querySelectorAll("section[data-panel]");
-  function setActiveTab(target) {
-    tabButtons.forEach(b => b.classList.toggle("active", b.dataset.tab === target));
-    panels.forEach(p => { p.hidden = p.dataset.panel !== target; });
+  function findButtonByText(labelText) {
+    const target = labelText.trim().toLowerCase();
+    const buttons = Array.from(document.querySelectorAll("button, [role='button']"));
+    return buttons.find((btn) => (btn.textContent || "").trim().toLowerCase() === target) || null;
   }
-  tabButtons.forEach(btn => btn.addEventListener("click", () => setActiveTab(btn.dataset.tab)));
 
-  // KPI & breakdown chart
-  function renderSummaryAndChart() {
-    const tier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
-    const limit = getPlanLimit(tier);
-    const gross = findings.reduce((s, f) => s + (Number(f.amount) || 0), 0);
-    const fee = gross * limit.feeRate;
-    const net = gross - fee;
+  function parseMoneyToken(val) {
+    if (typeof val === "number") return Number.isFinite(val) ? val : null;
+    if (typeof val !== "string") return null;
+    const cleaned = val.replace(/[^0-9.-]/g, "");
+    const num = Number.parseFloat(cleaned);
+    return Number.isFinite(num) ? num : null;
+  }
 
-    const kpiScanned = document.getElementById("kpiScanned");
-    const kpiFindings = document.getElementById("kpiFindings");
-    const kpiGross = document.getElementById("kpiGross");
-    const kpiFee = document.getElementById("kpiFee");
-    const kpiNet = document.getElementById("kpiNet");
+  function roundCents(num) {
+    return Math.round((num + Number.EPSILON) * 100) / 100;
+  }
 
-    if (kpiScanned) kpiScanned.textContent = String(latestScannedCount);
-    if (kpiFindings) kpiFindings.textContent = String(findings.length);
-    if (kpiGross) kpiGross.textContent = `USD ${gross.toFixed(2)}`;
-    if (kpiFee) kpiFee.textContent = `USD ${fee.toFixed(2)} (${(limit.feeRate * 100).toFixed(1)}%)`;
-    if (kpiNet) kpiNet.textContent = `USD ${net.toFixed(2)}`;
+  function formatMoney(amount, currency = "USD") {
+    const safe = Number.isFinite(amount) ? amount : 0;
+    return `${escapeHtml(currency)} ${safe.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
 
-    if (!breakdownChart) return;
-    const categories = [
-      { label: "Duplicates", type: "Duplicate Payment", color: "#10b981" },
-      { label: "Credits", type: "Unapplied Credit", color: "#34d399" },
-      { label: "Overcharges", type: "Unit Price Overcharge", color: "#f59e0b" }
+  function isConfiguredApiUrl(url) {
+    return Boolean(url && /^https?:\/\//i.test(url) && !url.includes("REPLACE_WITH_DEPLOYED_WEB_APP_ID"));
+  }
+
+  /**
+   * Picks the discrepancy amount to apply to a claim from a PDF scanner result.
+   * Prefers explicit backend amounts, then reconciles line math & subtotal/tax totals.
+   */
+  function pickDiscrepancyAmount(scanItem, options = {}) {
+    const mode = options.mode || "line_overcharge";
+    if (!scanItem || typeof scanItem !== "object") return null;
+
+    const directCandidates = [
+      scanItem.discrepancy_amount,
+      scanItem.claim_amount,
+      scanItem.overcharge_amount,
+      scanItem.discrepancy?.amount,
     ];
-    const totals = categories.map(c => ({
-      ...c,
-      total: findings.filter(f => f.type === c.type).reduce((s, f) => s + (Number(f.amount) || 0), 0)
-    }));
-    const maxVal = Math.max(1, ...totals.map(t => t.total));
+    for (const candidate of directCandidates) {
+      const parsed = parseMoneyToken(candidate);
+      if (parsed !== null && parsed > 0) return roundCents(parsed);
+    }
 
-    breakdownChart.innerHTML = totals.map((t, i) => {
-      const y = 20 + i * 44;
-      const width = Math.round((t.total / maxVal) * 300);
-      return `
-        <text x="10" y="${y + 16}" fill="#cbd5e1" font-size="12">${escapeHtml(t.label)}</text>
-        <rect x="115" y="${y}" width="${Math.max(4, width)}" height="24" rx="5" fill="${t.color}" />
-        <text x="${125 + Math.max(4, width)}" y="${y + 16}" fill="#94a3b8" font-size="12">$${t.total.toFixed(0)}</text>
-      `;
-    }).join("");
+    const preview = typeof scanItem.preview === "string" ? scanItem.preview : "";
+    const gaps = [];
+
+    // 1. Line-item math check: "<desc> <qty> $<unit> $<lineTotal>"
+    const rowRegex = /^.+?\s+(\d+(?:\.\d+)?)\s+\$?([0-9,]+\.\d{2})\s+\$?([0-9,]+\.\d{2})\s*$/gm;
+    let lineOverchargeTotal = 0;
+    let matchedLines = 0;
+    let match;
+
+    while ((match = rowRegex.exec(preview)) !== null) {
+      const qty = Number.parseFloat(match[1]);
+      const unit = parseMoneyToken(match[2]);
+      const listedLineTotal = parseMoneyToken(match[3]);
+      if (Number.isFinite(qty) && unit !== null && listedLineTotal !== null) {
+        const expected = roundCents(qty * unit);
+        const diff = roundCents(Math.abs(listedLineTotal - expected));
+        if (diff >= 0.01) {
+          lineOverchargeTotal = roundCents(lineOverchargeTotal + diff);
+          matchedLines += 1;
+        }
+      }
+    }
+    if (matchedLines > 0) {
+      gaps.push({ kind: "line_overcharge", amount: lineOverchargeTotal });
+    }
+
+    // 2. Subtotal + tax vs. Total Due mismatch
+    const subtotalMatch = preview.match(/Subtotal:\s*\$?([0-9,]+\.\d{2})/i);
+    const taxMatch = preview.match(/(?:GCT|Tax)[^:\n]*:\s*\$?([0-9,]+\.\d{2})/i);
+    const totalMatch = preview.match(/Total Due[^:\n]*:\s*\$?([0-9,]+\.\d{2})/i);
+
+    const subtotal = subtotalMatch ? parseMoneyToken(subtotalMatch[1]) : null;
+    const tax = taxMatch ? parseMoneyToken(taxMatch[1]) : null;
+    const totalDue = totalMatch ? parseMoneyToken(totalMatch[1]) : null;
+
+    if (subtotal !== null && tax !== null && totalDue !== null) {
+      const expectedTotal = roundCents(subtotal + tax);
+      const totalGap = roundCents(Math.abs(totalDue - expectedTotal));
+      if (totalGap >= 0.01) {
+        gaps.push({ kind: "total_gap", amount: totalGap });
+      }
+    }
+
+    if (mode === "total_gap") {
+      return (gaps.find((g) => g.kind === "total_gap") || gaps[0])?.amount ?? null;
+    }
+    if (mode === "max_gap") {
+      return gaps.length ? Math.max(...gaps.map((g) => g.amount)) : null;
+    }
+    return (gaps.find((g) => g.kind === "line_overcharge") || gaps[0])?.amount ?? null;
+  }
+
+  function extractInvoiceMetadata(scanItem) {
+    const preview = typeof scanItem?.preview === "string" ? scanItem.preview : "";
+    const refs = Array.isArray(scanItem?.signals?.references_found)
+      ? scanItem.signals.references_found
+      : [];
+    const emails = Array.isArray(scanItem?.signals?.emails_found)
+      ? scanItem.signals.emails_found
+      : [];
+
+    const invMatch = preview.match(/Invoice\s*#:\s*([A-Z0-9-]+)/i);
+    const poMatch = preview.match(/PO Number:\s*([A-Z0-9-]+)/i);
+    const vendorLine = preview.match(/\[Page 1\]\s*\n([^\n]+)/);
+
+    const invoiceNumber = invMatch?.[1] || refs.find((r) => /^INV-/i.test(r)) || "";
+    const poNumber = poMatch?.[1] || refs.find((r) => /^PO-/i.test(r)) || "";
+
+    return {
+      vendorName: vendorLine?.[1]?.trim() || "",
+      billingEmail: emails[0] || "",
+      reference: [invoiceNumber, poNumber].filter(Boolean).join(" / "),
+    };
+  }
+
+  function syncPlanNotice() {
+    const planKey = state.session?.plan || "sprint_0";
+    const meta = PLAN_META[planKey] || PLAN_META.sprint_0;
+    const notice = firstEl(["#sprintScopeNotice", "[data-sprint-notice]", ".sprint-plan-banner"]);
+    if (notice) {
+      notice.hidden = !meta.isSprint;
+      notice.style.display = meta.isSprint ? "" : "none";
+    }
+  }
+
+  function updateSummaryCards() {
+    const planKey = state.session?.plan || "sprint_0";
+    const meta = PLAN_META[planKey] || PLAN_META.sprint_0;
+    const totalCredits = state.findings.reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+    const fee = roundCents(totalCredits * meta.feeRate);
+    const net = roundCents(totalCredits - fee);
+
+    const setText = (selectors, text) => {
+      const el = firstEl(selectors);
+      if (el) el.textContent = text;
+    };
+
+    setText(["#invoicesScannedCount", "[data-invoices-scanned]"], String(state.findings.length));
+    setText(["#findingsCount", "[data-findings-count]"], String(state.findings.length));
+    setText(["#estimatedCredits", "[data-estimated-credits]"], formatMoney(totalCredits));
+    setText(
+      ["#estimatedFee", "[data-estimated-fee]"],
+      `${formatMoney(fee)} (${(meta.feeRate * 100).toFixed(1)}%)`
+    );
+    setText(["#estimatedNet", "[data-estimated-net]"], formatMoney(net));
   }
 
   function renderFindings() {
-    if (!findingsBody) return;
-    const rows = activeFindingFilter === "all"
-      ? findings
-      : findings.filter(f => f.type === activeFindingFilter);
+    const tbody = firstEl(["#findingsTableBody", "#scannerFindingsBody", "[data-findings-body]"]);
+    if (!tbody) return;
 
-    findingsBody.innerHTML = rows.length
-      ? rows.map((f, i) => `
-          <tr>
-            <td><strong>${escapeHtml(f.vendor)}</strong></td>
-            <td>${escapeHtml(f.ref)}</td>
-            <td><span class="pill">${escapeHtml(f.type)}</span></td>
-            <td>$${(Number(f.amount) || 0).toFixed(2)}</td>
-            <td><button type="button" class="btn ghost sm" data-use-finding="${i}">Load Claim</button></td>
-          </tr>
-        `).join("")
-      : `<tr><td colspan="5" class="muted">No findings for this filter yet.</td></tr>`;
+    const filtered =
+      state.activeFilter === "all"
+        ? state.findings
+        : state.findings.filter((f) => f.category === state.activeFilter);
 
-    renderSummaryAndChart();
-  }
-
-  document.querySelectorAll(".chart-filter").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".chart-filter").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      activeFindingFilter = btn.dataset.filter || "all";
-      renderFindings();
-    });
-  });
-
-  findingsBody?.addEventListener("click", e => {
-    const idx = Number(e.target.dataset?.useFinding);
-    const rows = activeFindingFilter === "all"
-      ? findings
-      : findings.filter(f => f.type === activeFindingFilter);
-    const item = rows[idx];
-    if (!item) return;
-    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    setVal("claimVendor", item.vendor);
-    setVal("claimRef", item.ref);
-    setVal("claimType", item.type);
-    setVal("claimAmount", (Number(item.amount) || 0).toFixed(2));
-  });
-
-  // Client portal session UI
-  const loginBox = document.getElementById("clientLoginBox");
-  const workspace = document.getElementById("clientWorkspace");
-  const loginForm = document.getElementById("clientLoginForm");
-  const loginStatus = document.getElementById("clientLoginStatus");
-  const activeClientBadge = document.getElementById("activeClientBadge");
-  const invoiceCapBadge = document.getElementById("invoiceCapBadge");
-  const sprintNotice = document.getElementById("sprintScopeNotice");
-  const lockPortalBtn = document.getElementById("lockPortalBtn");
-
-  function syncTierUi() {
-    const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
-    if (managedOptInBox) {
-      managedOptInBox.style.display = activeTier === VCA_CONFIG.TIERS.MANAGED_8500 ? "block" : "none";
-    }
-    if (invoiceCapBadge) {
-      const limit = getPlanLimit(activeTier);
-      const cap = getEffectiveCap(activeTier);
-      invoiceCapBadge.textContent = `Batch limit: ${cap} · ${limit.tatHours}h TAT`;
-    }
-    renderSummaryAndChart();
-  }
-  tierSelect?.addEventListener("change", syncTierUi);
-
-  function applyClientSession(session) {
-    if (!session) {
-      window.vcaActiveSession = null;
-      if (loginBox) loginBox.hidden = false;
-      if (workspace) workspace.hidden = true;
-      if (activeClientBadge) activeClientBadge.textContent = "Locked";
-      syncTierUi();
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5">No findings for this filter yet.</td></tr>';
       return;
     }
 
-    const plan = String(session.plan || "standard").trim();
-    const batchCap = Number(session.batchCap) || getPlanLimit(plan).maxInvoices;
-    window.vcaActiveSession = { ...session, plan, batchCap };
-
-    if (loginBox) loginBox.hidden = true;
-    if (workspace) workspace.hidden = false;
-    if (activeClientBadge) activeClientBadge.textContent = `${session.email} (${plan})`;
-    if (sprintNotice) sprintNotice.hidden = plan !== "sprint_299";
-
-    if (tierSelect) {
-      const match = Array.from(tierSelect.options).find(o => o.value === plan);
-      if (match) tierSelect.value = plan;
-    }
-    syncTierUi();
+    tbody.innerHTML = filtered
+      .map(
+        (f) => `
+        <tr>
+          <td>${escapeHtml(f.vendor)}</td>
+          <td>${escapeHtml(f.ref)}</td>
+          <td>${escapeHtml(f.category)}</td>
+          <td>${escapeHtml(formatMoney(f.amount, f.currency || "USD"))}</td>
+          <td><button type="button" data-apply-finding="${escapeHtml(f.id)}">Use</button></td>
+        </tr>`
+      )
+      .join("");
   }
-
-  applyClientSession(readClientSession());
-
-  lockPortalBtn?.addEventListener("click", () => {
-    clearClientSession();
-    applyClientSession(null);
-    setStatusBox(loginStatus, "Session locked.", "ok");
-  });
-
-  loginForm?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const email = (document.getElementById("clientEmail")?.value || "").trim().toLowerCase();
-    const accessKey = (document.getElementById("clientAccessKey")?.value || "").trim().toUpperCase();
-    const btn = loginForm.querySelector('button[type="submit"]');
-
-    if (!email || !accessKey) {
-      setStatusBox(loginStatus, "Enter both email and access key.", "error");
-      return;
-    }
-
-    if (btn) btn.disabled = true;
-    setStatusBox(loginStatus, "Verifying access key...", "ok");
-    try {
-      const data = await postToAppsScript({ action: "verify_client_key", email, accessKey });
-      const session = {
-        email: data.email || email,
-        plan: data.plan || "standard",
-        status: data.status || "active",
-        batchCap: Number(data.batchCap) || getPlanLimit(data.plan).maxInvoices,
-        tatHours: Number(data.tatHours) || 6,
-        accessKey: data.pdfAccessKey || accessKey,
-        verifiedAt: new Date().toISOString()
-      };
-      if (data.pdfAccessKey) sessionStorage.setItem("vca_pdf_access_key", data.pdfAccessKey);
-      writeClientSession(session);
-      applyClientSession(session);
-      const keyEl = document.getElementById("clientAccessKey");
-      if (keyEl) keyEl.value = "";
-      setStatusBox(loginStatus, `Unlocked ${session.email}.`, "ok");
-    } catch (err) {
-      clearClientSession();
-      applyClientSession(null);
-      setStatusBox(loginStatus, err.message, "error");
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  });
-
-  // Admin HITL Queue auth, provisioning & claims table
-  const adminAuthBox = document.getElementById("adminAuthBox");
-  const adminLoginForm = document.getElementById("adminLoginForm");
-  const adminPasscodeInput = document.getElementById("adminPasscode");
-  const adminStatus = document.getElementById("adminStatus");
-  const adminProvisionSection = document.getElementById("adminProvisionSection");
-  const adminQueueSection = document.getElementById("adminQueueSection");
-  const provisionClientForm = document.getElementById("provisionClientForm");
-  const provisionStatus = document.getElementById("provisionStatus");
-  const provisionOutputBox = document.getElementById("provisionOutputBox");
-  const provisionInviteText = document.getElementById("provisionInviteText");
-  const copyInviteBtn = document.getElementById("copyInviteBtn");
-  const refreshClaimsBtn = document.getElementById("refreshClaimsBtn");
-  const adminClaimsBody = document.getElementById("adminClaimsBody");
-  const lockAdminBtn = document.getElementById("lockAdminBtn");
-
-  function setAdminUnlocked(unlocked) {
-    if (adminAuthBox) adminAuthBox.hidden = unlocked;
-    if (adminProvisionSection) adminProvisionSection.hidden = !unlocked;
-    if (adminQueueSection) adminQueueSection.hidden = !unlocked;
-  }
-
-  function getSavedAdminPasscode() {
-    try { return sessionStorage.getItem(STORAGE_KEYS.ADMIN_PASSCODE) || ""; }
-    catch { return ""; }
-  }
-
-  function saveAdminPasscode(code) {
-    try { sessionStorage.setItem(STORAGE_KEYS.ADMIN_PASSCODE, code); } catch {}
-  }
-
-  function clearAdminPasscode() {
-    try { sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PASSCODE); } catch {}
-  }
-
-  async function loadAdminClaims() {
-    const adminPasscode = getSavedAdminPasscode();
-    if (!adminPasscode || !adminClaimsBody) return;
-    try {
-      const data = await postToAppsScript({ action: "list_claims", adminPasscode });
-      const claims = Array.isArray(data.claims) ? data.claims : [];
-      adminClaimsBody.innerHTML = claims.length
-        ? claims.map(c => `
-            <tr>
-              <td><code>${escapeHtml(c.id || c.claimRef || "-")}</code></td>
-              <td>${escapeHtml(c.clientEmail || "-")}</td>
-              <td><strong>${escapeHtml(c.supplierName || "-")}</strong><br><span class="muted">${escapeHtml(c.supplierEmail || "")}</span></td>
-              <td>$${(Number(c.amount) || 0).toFixed(2)}</td>
-              <td><span class="pill">${escapeHtml(c.status || "pending_review")}</span></td>
-              <td class="actions-cell">
-                <button type="button" class="btn sm" data-claim-action="approved" data-claim-id="${escapeHtml(c.id || "")}">Approve</button>
-                <button type="button" class="btn ghost sm" data-claim-action="rejected" data-claim-id="${escapeHtml(c.id || "")}">Reject</button>
-              </td>
-            </tr>
-          `).join("")
-        : `<tr><td colspan="6" class="muted">No claims queued yet.</td></tr>`;
-    } catch (err) {
-      adminClaimsBody.innerHTML = `<tr><td colspan="6" class="muted">${escapeHtml(err.message)}</td></tr>`;
-    }
-  }
-
-  setAdminUnlocked(Boolean(getSavedAdminPasscode()));
-  if (getSavedAdminPasscode()) loadAdminClaims();
-
-  lockAdminBtn?.addEventListener("click", () => {
-    clearAdminPasscode();
-    setAdminUnlocked(false);
-    setActiveTab("admin");
-    setStatusBox(adminStatus, "Admin locked.", "ok");
-  });
-
-  adminLoginForm?.addEventListener("submit", async e => {
-    e.preventDefault();
-    setActiveTab("admin");
-    const passcode = (adminPasscodeInput?.value || "").trim();
-    const btn = adminLoginForm.querySelector('button[type="submit"]');
-    if (!passcode) {
-      setStatusBox(adminStatus, "Enter ADMIN_PASSCODE.", "error");
-      return;
-    }
-
-    if (btn) btn.disabled = true;
-    setStatusBox(adminStatus, "Verifying admin passcode...", "ok");
-    try {
-      await postToAppsScript({ action: "verify_admin", adminPasscode: passcode });
-      saveAdminPasscode(passcode);
-      if (adminPasscodeInput) adminPasscodeInput.value = "";
-      setAdminUnlocked(true);
-      setStatusBox(adminStatus, "Admin unlocked.", "ok");
-      await loadAdminClaims();
-    } catch (err) {
-      clearAdminPasscode();
-      setAdminUnlocked(false);
-      setActiveTab("admin");
-      setStatusBox(adminStatus, err.message || "Unauthorized", "error");
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  });
-
-  refreshClaimsBtn?.addEventListener("click", loadAdminClaims);
-
-  adminClaimsBody?.addEventListener("click", async e => {
-    const btn = e.target.closest("button[data-claim-action]");
-    if (!btn) return;
-    const claimId = btn.dataset.claimId;
-    const decision = btn.dataset.claimAction;
-    const adminPasscode = getSavedAdminPasscode();
-    if (!claimId || !adminPasscode) return;
-
-    try {
-      await postToAppsScript({ action: "update_claim_status", adminPasscode, claimId, status: decision });
-      setStatusBox(adminStatus, `Claim ${claimId} marked ${decision}.`, "ok");
-      await loadAdminClaims();
-    } catch (err) {
-      setStatusBox(adminStatus, err.message, "error");
-    }
-  });
-
-  provisionClientForm?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const adminPasscode = getSavedAdminPasscode();
-    if (!adminPasscode) {
-      setAdminUnlocked(false);
-      setStatusBox(adminStatus, "Session expired. Re-enter ADMIN_PASSCODE.", "error");
-      return;
-    }
-
-    const email = (document.getElementById("provEmail")?.value || "").trim().toLowerCase();
-    const plan = document.getElementById("provPlan")?.value || "monthly_850";
-    const status = document.getElementById("provStatus")?.value || "active";
-    const accessKey = (document.getElementById("provKey")?.value || "").trim().toUpperCase();
-    const rotateKey = Boolean(document.getElementById("provRotateKey")?.checked);
-
-    setStatusBox(provisionStatus, "Provisioning client key...", "ok");
-    try {
-      const res = await postToAppsScript({
-        action: "provision_client",
-        adminPasscode,
-        email,
-        plan,
-        status,
-        accessKey,
-        rotateKey
-      });
-      setStatusBox(provisionStatus, `Saved ${res.email} (${res.plan}, cap ${res.batchCap}/batch).`, "ok");
-      if (provisionInviteText && provisionOutputBox) {
-        provisionInviteText.value = res.inviteText || "";
-        provisionOutputBox.hidden = false;
-      }
-    } catch (err) {
-      setStatusBox(provisionStatus, err.message, "error");
-    }
-  });
-
-  copyInviteBtn?.addEventListener("click", async () => {
-    if (!provisionInviteText?.value) return;
-    try {
-      await navigator.clipboard.writeText(provisionInviteText.value);
-      setStatusBox(provisionStatus, "Invite copied.", "ok");
-    } catch {
-      setStatusBox(provisionStatus, "Select and copy the invite text manually.", "error");
-    }
-  });
-
-  // Supplier Directory
-  const supplierForm = document.getElementById("supplierForm");
-  const suppliersBody = document.getElementById("suppliersBody");
-  const supplierStatus = document.getElementById("supplierStatus");
-  const claimSupplierSelect = document.getElementById("claimSupplierSelect");
 
   function renderSuppliers() {
-    if (suppliersBody) {
-      suppliersBody.innerHTML = suppliers.map(s => `
-        <tr>
-          <td><strong>${escapeHtml(s.vendor)}</strong></td>
-          <td>${escapeHtml(s.email || "-")}</td>
-          <td>${escapeHtml(s.note || "-")}</td>
-          <td>${escapeHtml(s.alias || "-")}</td>
-          <td><span class="pill">${escapeHtml(s.optInState || "attested_opt_in")}</span></td>
-          <td class="actions-cell">
-            <button type="button" class="btn ghost sm" data-fill-sup="${escapeHtml(s.id)}">Use</button>
-            <button type="button" class="btn ghost sm" data-del-sup="${escapeHtml(s.id)}">Remove</button>
-          </td>
-        </tr>
-      `).join("");
-    }
-    if (claimSupplierSelect) {
-      const current = claimSupplierSelect.value;
-      claimSupplierSelect.innerHTML = `<option value="">-- Optional --</option>` +
-        suppliers.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.vendor)} (${escapeHtml(s.optInState || "attested_opt_in")})</option>`).join("");
-      claimSupplierSelect.value = current;
-    }
-  }
-
-  function applySupplierToClaim(sup) {
-    if (!sup) return;
-    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
-    setVal("claimVendor", sup.vendor);
-    setVal("supplierName", sup.vendor);
-    setVal("claimVendorEmail", sup.email);
-    setVal("supplierEmail", sup.email);
-    setVal("claimVendorContactNote", sup.note);
-    setVal("claimAlias", sup.alias);
-    setVal("claimCurrency", sup.currency || "USD");
-    const optInBox = document.getElementById("claimOptInConfirmed");
-    if (optInBox) optInBox.checked = sup.optInState === "attested_opt_in";
-  }
-
-  supplierForm?.addEventListener("submit", e => {
-    e.preventDefault();
-    const id = document.getElementById("supId")?.value || `sup_${Date.now()}`;
-    const entry = {
-      id,
-      vendor: document.getElementById("supVendor")?.value.trim() || "",
-      email: document.getElementById("supEmail")?.value.trim() || "",
-      note: document.getElementById("supNote")?.value.trim() || "",
-      alias: document.getElementById("supAlias")?.value.trim() || "",
-      currency: (document.getElementById("supCurrency")?.value || "USD").trim().toUpperCase(),
-      optInState: document.getElementById("supOptInState")?.value || "attested_opt_in"
-    };
-    const idx = suppliers.findIndex(s => s.id === id);
-    if (idx >= 0) suppliers[idx] = entry;
-    else suppliers.push(entry);
-    saveSuppliers(suppliers);
-    renderSuppliers();
-    supplierForm.reset();
-    const supIdEl = document.getElementById("supId");
-    if (supIdEl) supIdEl.value = "";
-    setStatusBox(supplierStatus, `Saved ${entry.vendor} (${entry.optInState}).`, "ok");
-  });
-
-  suppliersBody?.addEventListener("click", e => {
-    const fillId = e.target.dataset?.fillSup;
-    const delId = e.target.dataset?.delSup;
-    if (fillId) applySupplierToClaim(suppliers.find(s => s.id === fillId));
-    else if (delId) {
-      suppliers = suppliers.filter(s => s.id !== delId);
-      saveSuppliers(suppliers);
-      renderSuppliers();
-    }
-  });
-
-  claimSupplierSelect?.addEventListener("change", () => {
-    applySupplierToClaim(suppliers.find(s => s.id === claimSupplierSelect.value));
-  });
-
-  renderSuppliers();
-  renderFindings();
-
-  // PDF Proxy scan
-  async function runPdfScan() {
-    const activeTier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
-    const files = Array.from(document.getElementById("pdfInput")?.files || []);
-    if (!files.length) throw new Error("Select one or more PDF invoices first.");
-    enforceBatchCap(activeTier, files.length);
-
-    if (pdfScanOutput) pdfScanOutput.textContent = `Scanning ${files.length} PDF(s) via vca-pdf-proxy...`;
-    const results = [];
-    for (const file of files) {
-      const data = await scanPdfInvoice(file);
-      results.push({ file: file.name, ...data });
-    }
-    latestPdfResults = results;
-    latestScannedCount = Math.max(latestScannedCount, results.length);
-    const amounts = results.flatMap(r => r.signals?.amounts_found || []);
-    if (amounts.length) latestScanSummary = `PDF amounts=[${amounts.join(", ")}]`;
-    if (pdfScanOutput) pdfScanOutput.textContent = JSON.stringify(results, null, 2);
-    renderSummaryAndChart();
-    return results;
-  }
-
-  scanPdfBtn?.addEventListener("click", async () => {
-    try { await runPdfScan(); }
-    catch (err) { if (pdfScanOutput) pdfScanOutput.textContent = `PDF scan error: ${err.message}`; }
-  });
-
-  applyPdfToClaimBtn?.addEventListener("click", () => {
-    if (!latestPdfResults.length) {
-      if (pdfScanOutput) pdfScanOutput.textContent = "Scan a PDF first before loading into claim.";
+    const container = firstEl(["#supplierList", "#suppliersTableBody", "[data-suppliers-list]"]);
+    if (!container) return;
+    if (!state.suppliers.length) {
+      container.innerHTML = "<p>No saved suppliers yet.</p>";
       return;
     }
-    const first = latestPdfResults[0];
-    const amounts = (first.signals?.amounts_found || []).map(a => parseFloat(String(a).replace(/[^0-9.-]/g, "")) || 0);
-    const maxAmt = amounts.length ? Math.max(...amounts) : null;
-    const amountEl = document.getElementById("claimAmount");
-    const notesEl = document.getElementById("claimNotes");
-    if (amountEl && maxAmt) amountEl.value = maxAmt.toFixed(2);
-    const line = `PDF (${first.file}) amounts: [${(first.signals?.amounts_found || []).join(", ")}]`;
-    if (notesEl) notesEl.value = notesEl.value ? `${notesEl.value}\n${line}` : line;
-  });
-
-  async function parseSelectedCsvs() {
-    const csvFiles = Array.from(csvInput?.files || []);
-    if (!csvFiles.length) return [];
-    const parsed = [];
-    for (const f of csvFiles) parsed.push({ file: f.name, ...parseCsvText(await f.text()) });
-    return parsed;
+    container.innerHTML = state.suppliers
+      .map(
+        (s) =>
+          `<div class="supplier-row"><strong>${escapeHtml(s.name)}</strong> — ${escapeHtml(
+            s.email
+          )} (${escapeHtml(s.currency || "USD")})</div>`
+      )
+      .join("");
   }
 
-  csvInput?.addEventListener("change", async () => {
-    try {
-      const parsed = await parseSelectedCsvs();
-      const csvRows = parsed.reduce((s, x) => s + (x.rowCount || 0), 0);
-      findings = buildFindingsFromCsv(parsed);
-      latestScannedCount = Math.max(latestScannedCount, csvRows);
-      renderFindings();
-      setStatusBox(csvUploadStatus, `Loaded ${csvRows} CSV rows (${findings.length} findings).`, "ok");
-    } catch (err) {
-      setStatusBox(csvUploadStatus, err.message, "error");
+  function setPdfOutput(text) {
+    const out = firstEl(["#pdfScanOutput", "[data-pdf-scan-output]"]);
+    if (out) out.textContent = text;
+  }
+
+  function setClaimStatus(text) {
+    const statusEl = firstEl(["#claimApplyStatus", "#claimStatus", "[data-claim-status]"]);
+    if (statusEl) {
+      statusEl.textContent = text;
+      return;
     }
-  });
+    setPdfOutput(text);
+  }
 
-  scanBtn?.addEventListener("click", async () => {
-    const activeTier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
-    const pdfFiles = Array.from(document.getElementById("pdfInput")?.files || []);
-    const csvFiles = Array.from(csvInput?.files || []);
-    const report = {};
+  function parseResultsFromDomOutput() {
+    const out = firstEl(["#pdfScanOutput", "[data-pdf-scan-output]"]);
+    const raw = (out?.textContent || "").trim();
+    if (!raw || !raw.startsWith("[") && !raw.startsWith("{")) return [];
     try {
-      if (scanOutput) { scanOutput.hidden = false; scanOutput.textContent = "Scanning..."; }
-      if (csvFiles.length) {
-        const parsed = await parseSelectedCsvs();
-        const csvRows = parsed.reduce((s, x) => s + (x.rowCount || 0), 0);
-        enforceBatchCap(activeTier, csvRows);
-        findings = buildFindingsFromCsv(parsed);
-        latestScannedCount = csvRows;
-        renderFindings();
-        report.csv = parsed;
-      }
-      if (pdfFiles.length) {
-        enforceBatchCap(activeTier, pdfFiles.length);
-        report.pdf = await runPdfScan();
-      }
-      if (!pdfFiles.length && !csvFiles.length) throw new Error("Select a PDF, a CSV, or both first.");
-      const csvRows = (report.csv || []).reduce((s, x) => s + (x.rowCount || 0), 0);
-      const csvTotal = (report.csv || []).reduce((s, x) => s + (x.totalAmount || 0), 0);
-      const amounts = (report.pdf || []).flatMap(r => r.signals?.amounts_found || []);
-      latestScanSummary = `CSV rows=${csvRows}, CSV total=$${csvTotal.toFixed(2)}, PDF amounts=[${amounts.join(", ") || "none"}]`;
-      if (scanOutput) scanOutput.textContent = JSON.stringify(report, null, 2);
-      renderSummaryAndChart();
-    } catch (err) {
-      if (scanOutput) { scanOutput.hidden = false; scanOutput.textContent = `Scan error: ${err.message}`; }
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [parsed];
+    } catch {
+      return [];
     }
-  });
+  }
 
-  // Claim / Onboarding submission
-  form?.addEventListener("submit", async e => {
-    e.preventDefault();
-    try {
-      const tier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
-      const planLimit = enforceBatchCap(tier, latestScannedCount);
-      const supplierName = (document.getElementById("claimVendor")?.value || document.getElementById("supplierName")?.value || "").trim();
-      const supplierEmail = (document.getElementById("claimVendorEmail")?.value || document.getElementById("supplierEmail")?.value || "").trim();
-      const claimAlias = (document.getElementById("claimAlias")?.value || "").trim();
-      const claimRef = (document.getElementById("claimRef")?.value || "").trim();
-      const claimProofRef = (document.getElementById("claimProofRef")?.value || "").trim();
-      const claimType = document.getElementById("claimType")?.value || "Duplicate Payment";
-      const claimCurrency = (document.getElementById("claimCurrency")?.value || "USD").trim().toUpperCase();
-      const claimAmount = Number(document.getElementById("claimAmount")?.value || 0);
+  async function handleScanPdfs() {
+    const input = firstEl(["#pdfFilesInput", "input[type='file'][accept*='pdf']"]);
+    const files = input?.files ? Array.from(input.files) : [];
+    if (!files.length) {
+      setPdfOutput("Select at least one PDF invoice before scanning.");
+      return;
+    }
 
-      const matchedSupplier = suppliers.find(s =>
-        (supplierEmail && s.email && s.email.toLowerCase() === supplierEmail.toLowerCase()) ||
-        (supplierName && s.vendor.toLowerCase() === supplierName.toLowerCase())
-      );
-      if (matchedSupplier?.optInState === "suppressed") {
-        throw new Error(`ESP guard blocked submission: ${matchedSupplier.vendor} is marked suppressed/bounced.`);
+    setPdfOutput("Scanning PDFs...");
+    const results = [];
+
+    for (const file of files) {
+      const formData = new FormData();
+      formData.append("file", file, file.name);
+
+      const headers = {};
+      if (VCA_CONFIG.PDF_ACCESS_KEY) {
+        headers["X-Access-Key"] = VCA_CONFIG.PDF_ACCESS_KEY;
       }
 
-      const supplierOptInConfirmed = Boolean(document.getElementById("claimOptInConfirmed")?.checked);
-      const finalSaleAcknowledged = Boolean(document.getElementById("claimFinalSaleAck")?.checked);
-      if (!finalSaleAcknowledged) throw new Error("Final-sale disclosure must be checked.");
-      if (tier === VCA_CONFIG.TIERS.MANAGED_8500 && !supplierOptInConfirmed) {
-        throw new Error("$8,500/yr Managed tier requires verified supplier opt-in & ESP attestation.");
+      try {
+        let res = await fetch(VCA_CONFIG.PDF_SCANNER_URL, {
+          method: "POST",
+          headers,
+          body: formData,
+        });
+
+        if (res.status >= 502 && VCA_CONFIG.FLY_SCANNER_URL) {
+          res = await fetch(VCA_CONFIG.FLY_SCANNER_URL, {
+            method: "POST",
+            headers,
+            body: formData,
+          });
+        }
+
+        const data = await res.json().catch(() => ({ ok: false, error: "Invalid JSON" }));
+        const item = Array.isArray(data) ? data[0] : data;
+        results.push(item || { ok: false, filename: file.name });
+      } catch (err) {
+        results.push({
+          ok: false,
+          filename: file.name,
+          error: err?.message || "Load failed",
+        });
       }
+    }
 
-      const optInSourceInput = (document.getElementById("claimOptInSource")?.value || "").trim();
-      const baseSummary = (document.getElementById("claimNotes")?.value || "").trim();
-      const slaNote = `SLA: ${planLimit.tatHours}h HITL TAT (cap ${planLimit.maxInvoices}/batch)`;
-      const claimSummary = baseSummary ? `${baseSummary} | ${slaNote}` : slaNote;
+    state.latestPdfScanResults = results;
+    setPdfOutput(JSON.stringify(results, null, 2));
 
-      const payload = {
-        action: "log_onboarding",
-        tier,
-        tatHours: planLimit.tatHours,
-        slaTarget: VCA_CONFIG.SLA_TARGET,
-        batchCap: planLimit.maxInvoices,
-        claimRef,
-        proofRef: claimProofRef,
-        issueType: claimType,
-        currency: claimCurrency,
-        amount: claimAmount,
-        replyToEmail: claimAlias,
-        clientName: (document.getElementById("clientName")?.value || "").trim(),
-        clientEmail: (window.vcaActiveSession?.email || document.getElementById("clientEmail")?.value || "").trim(),
-        supplierName,
-        supplierEmail,
-        claimSummary,
-        scanSummary: latestScanSummary,
-        supplierOptInConfirmed,
-        optInSource: optInSourceInput || (tier === VCA_CONFIG.TIERS.MANAGED_8500 ? "portal_attestation_v1" : "client_self_send"),
-        finalSaleAcknowledged
+    for (const item of results) {
+      if (!item?.ok) continue;
+      const meta = extractInvoiceMetadata(item);
+      const ref = meta.reference || item.filename || "PDF";
+      const amount = pickDiscrepancyAmount(item, { mode: "line_overcharge" }) ?? 0;
+      const existingIdx = state.findings.findIndex((f) => f.ref === ref && f.category === "overcharges");
+      const finding = {
+        id: `${item.filename || "pdf"}-${ref}`,
+        vendor: meta.vendorName || "Vendor",
+        ref,
+        category: "overcharges",
+        amount,
+        currency: "USD",
+        email: meta.billingEmail,
       };
-
-      if (draftOutput) { draftOutput.hidden = false; draftOutput.textContent = buildClientForwardableDraft(payload); }
-      if (submitOutput) { submitOutput.hidden = false; submitOutput.textContent = "Submitting to Apps Script..."; }
-      setStatusBox(claimStatus, "Submitting claim to OnboardingLog...", "ok");
-
-      const result = await postToAppsScript(payload);
-      if (submitOutput) submitOutput.textContent = JSON.stringify(result, null, 2);
-      setStatusBox(claimStatus, `Claim logged (${planLimit.tatHours}h TAT SLA).`, "ok");
-    } catch (err) {
-      if (submitOutput) { submitOutput.hidden = false; submitOutput.textContent = `Error: ${err.message}`; }
-      setStatusBox(claimStatus, err.message, "error");
+      if (existingIdx >= 0) {
+        state.findings[existingIdx] = finding;
+      } else {
+        state.findings.push(finding);
+      }
     }
+
+    updateSummaryCards();
+    renderFindings();
+  }
+
+  function applyTotalsToClaim(preferredFinding = null) {
+    if (!state.latestPdfScanResults.length) {
+      state.latestPdfScanResults = parseResultsFromDomOutput();
+    }
+
+    const firstOk =
+      preferredFinding ||
+      state.latestPdfScanResults.find((item) => item && item.ok) ||
+      state.findings[0];
+
+    if (!firstOk) {
+      setClaimStatus("Run Scan PDFs first so totals are available to apply.");
+      return;
+    }
+
+    const isFinding = "ref" in firstOk && "amount" in firstOk;
+    const amount = isFinding
+      ? Number(firstOk.amount) || 0
+      : pickDiscrepancyAmount(firstOk, { mode: "line_overcharge" }) ?? 0;
+    const meta = isFinding
+      ? {
+          vendorName: firstOk.vendor || "",
+          billingEmail: firstOk.email || "",
+          reference: firstOk.ref || "",
+        }
+      : extractInvoiceMetadata(firstOk);
+
+    const amountInput = firstEl([
+      "#claimAmount",
+      "#claimDiscrepancyAmount",
+      "#claimTotal",
+      "input[name='claim_amount']",
+      "input[name='amount']",
+    ]);
+    const refInput = firstEl([
+      "#claimReference",
+      "#claimRef",
+      "#invoiceReference",
+      "input[name='reference']",
+      "input[name='ref']",
+    ]);
+    const vendorInput = firstEl([
+      "#claimVendor",
+      "#claimVendorName",
+      "#vendorName",
+      "input[name='vendor_name']",
+    ]);
+    const emailInput = firstEl([
+      "#claimEmail",
+      "#claimBillingEmail",
+      "#billingEmail",
+      "input[name='billing_email']",
+    ]);
+
+    const setValue = (el, val) => {
+      if (!el || !val) return false;
+      el.value = val;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+
+    const appliedAmount = setValue(amountInput, amount.toFixed(2));
+    setValue(refInput, meta.reference);
+    setValue(vendorInput, meta.vendorName);
+    setValue(emailInput, meta.billingEmail);
+
+    const msg = appliedAmount
+      ? `Applied ${formatMoney(amount)} for ${meta.reference || "scan"} (verify subtotal/tax gap before submitting).`
+      : `Calculated ${formatMoney(amount)} for ${meta.reference || "scan"}, but no claim amount input was found in Section 4.`;
+    setClaimStatus(msg);
+  }
+
+  function handleSaveSupplier(event) {
+    event?.preventDefault?.();
+    const name = firstEl(["#supplierName", "input[name='vendor_name']"])?.value?.trim();
+    const email = firstEl(["#supplierEmail", "input[name='billing_email']"])?.value?.trim();
+    const currency = firstEl(["#supplierCurrency", "input[name='currency']"])?.value?.trim() || "USD";
+    if (!name || !email) return;
+
+    state.suppliers.push({ name, email, currency });
+    saveJson(VCA_CONFIG.STORAGE_KEYS.SUPPLIERS, state.suppliers);
+    renderSuppliers();
+  }
+
+  async function refreshClaimsQueue() {
+    const body = firstEl(["#claimsQueueBody", "[data-claims-body]"]);
+    if (!isConfiguredApiUrl(VCA_CONFIG.API_URL)) {
+      if (body) body.innerHTML = "<tr><td colspan='4'>API_URL not configured.</td></tr>";
+      return;
+    }
+    try {
+      const url = new URL(VCA_CONFIG.API_URL);
+      url.searchParams.set("action", "list_claims");
+      const res = await fetch(url.toString());
+      const data = await res.json();
+      state.claims = Array.isArray(data?.claims) ? data.claims : [];
+      saveJson(VCA_CONFIG.STORAGE_KEYS.CLAIMS_CACHE, state.claims);
+      if (body) {
+        body.innerHTML = state.claims.length
+          ? state.claims
+              .map(
+                (c) =>
+                  `<tr><td>${escapeHtml(c.vendor || "")}</td><td>${escapeHtml(
+                    c.reference || ""
+                  )}</td><td>${escapeHtml(c.amount || "")}</td><td>${escapeHtml(
+                    c.status || "pending"
+                  )}</td></tr>`
+              )
+              .join("")
+          : "<tr><td colspan='4'>No claims queued yet.</td></tr>";
+      }
+    } catch {
+      if (body) body.innerHTML = "<tr><td colspan='4'>Unable to load claims queue.</td></tr>";
+    }
+  }
+
+  function bindEvents() {
+    document.querySelectorAll("[data-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeFilter = btn.getAttribute("data-filter") || "all";
+        renderFindings();
+      });
+    });
+
+    const scanPdfBtn = firstEl(["#scanPdfsBtn", "[data-scan-pdfs]"]) || findButtonByText("Scan PDFs");
+    scanPdfBtn?.addEventListener("click", handleScanPdfs);
+
+    const applyBtn =
+      firstEl(["#applyTotalsToClaimBtn", "#applyTotalsBtn", "[data-apply-totals]"]) ||
+      findButtonByText("Apply Totals to Claim");
+    applyBtn?.addEventListener("click", () => applyTotalsToClaim());
+
+    document.addEventListener("click", (event) => {
+      const target = event.target?.closest?.("[data-apply-finding]");
+      if (!target) return;
+      const id = target.getAttribute("data-apply-finding");
+      const finding = state.findings.find((f) => f.id === id);
+      if (finding) applyTotalsToClaim(finding);
+    });
+
+    const saveSupplierBtn =
+      firstEl(["#saveSupplierBtn", "[data-save-supplier]"]) || findButtonByText("Save Supplier");
+    saveSupplierBtn?.addEventListener("click", handleSaveSupplier);
+
+    const refreshClaimsBtn =
+      firstEl(["#refreshClaimsBtn", "[data-refresh-claims]"]) || findButtonByText("Refresh");
+    refreshClaimsBtn?.addEventListener("click", refreshClaimsQueue);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    syncPlanNotice();
+    updateSummaryCards();
+    renderFindings();
+    renderSuppliers();
+    bindEvents();
   });
-});
+})();
