@@ -90,7 +90,7 @@
     .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     .metrics {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       gap: 12px;
       margin-top: 6px;
     }
@@ -250,7 +250,7 @@
     </header>
 
     <section class="hero">
-      <span class="pill">AP Credit Recovery • Human-Reviewed Workflow</span>
+      <span class="pill">AP Credit Recovery • 6-Hour TAT • Human-Reviewed Workflow</span>
       <h1>Turn AP invoice discrepancies into recovered vendor credits.</h1>
       <p class="lead">
         Scan ledgers locally in your browser for duplicate payments, overbilled unit prices, and unapplied credit memos—then route verified claims through human review before any supplier outreach is sent.
@@ -262,8 +262,9 @@
       </div>
       <div class="metrics">
         <div class="metric"><strong>$14,820</strong><span>Sample recoverable balance</span></div>
+        <div class="metric"><strong>6-Hour TAT</strong><span>Target HITL claim review</span></div>
+        <div class="metric"><strong>500 / Batch</strong><span>Standard &amp; annual invoice cap</span></div>
         <div class="metric"><strong>100% Local</strong><span>CSV scan runs in browser</span></div>
-        <div class="metric"><strong>Key-Gated</strong><span>Portal unlocks after payment</span></div>
       </div>
     </section>
 
@@ -304,8 +305,8 @@
           <ol style="margin: 6px 0 0 18px; font-size: 13px; color: #cbd5e1;">
             <li>Select your plan below to open the Wise transfer page and include your <strong>work email</strong> in the payment reference.</li>
             <li>Once settlement clears, we email your <strong>portal link + single-client access key</strong> (typically within one business day).</li>
-            <li>We never ask suppliers to change bank routing details; supplier claim outreach requires an active recovery plan, and success fees apply only to verified credits within the 90-day attribution window.</li>
-            <li>All plan fees are final sale once delivered; for unmatched transfers or activation issues, email <code>ap@vendorcreditai.online</code> with your Wise receipt.</li>
+            <li>Queued claims target a <strong>6-hour turnaround time (TAT)</strong> for human-in-the-loop (HITL) review; we never ask suppliers to change bank routing details.</li>
+            <li>Supplier claim outreach requires an active recovery plan; success fees apply only to verified credits within the 90-day attribution window, and all plan fees are final sale once delivered.</li>
           </ol>
         </div>
       </div>
@@ -317,7 +318,7 @@
             <h3>AP Recovery Sprint</h3>
             <div class="price">$299 <small>/ one-time</small></div>
             <ul>
-              <li>1 entity, up to 6 months of CSV ledger data</li>
+              <li>1 entity, up to 250 invoices / 6 months CSV</li>
               <li>Up to 10 prioritized discrepancy findings</li>
               <li>Audit-only: upgrade to send supplier claims</li>
             </ul>
@@ -334,8 +335,8 @@
             <div class="price">$850 <small>/ month</small></div>
             <div class="plan-sub">10% success fee on verified credits recovered</div>
             <ul>
-              <li>Local browser ledger scanning for discrepancies</li>
-              <li>Human-reviewed supplier outreach &amp; claim sending</li>
+              <li>Up to 500 invoices/batch + transient PDF scan</li>
+              <li>6-hour TAT human-reviewed supplier outreach</li>
               <li>Full claim status tracking and audit trail</li>
             </ul>
           </div>
@@ -351,7 +352,7 @@
             <div class="price">$8,500 <small>/ year</small></div>
             <div class="plan-sub">7.5% recovery percentage on verified credits recovered</div>
             <ul>
-              <li>Everything in the monthly recovery plan</li>
+              <li>Up to 500 invoices/batch + priority 6-hour TAT</li>
               <li>Two months off compared to monthly billing</li>
               <li>Priority onboarding and dispute support</li>
             </ul>
@@ -366,7 +367,7 @@
         <label for="finalSaleAck">
           <input id="finalSaleAck" type="checkbox" required />
           <span>
-            <strong>Final-Sale, No-Refund &amp; Success-Fee Disclosure:</strong> All onboarding, sprint, monthly ($850/mo), and annual ($8,500/yr) payments are <strong>final and non-refundable</strong> once delivered. Success fees remain subject to the 90-day attribution and cutoff rules in our
+            <strong>Final-Sale, No-Refund &amp; Success-Fee Disclosure:</strong> All onboarding, sprint (250-invoice cap), monthly ($850/mo, 500/batch), and annual ($8,500/yr, 500/batch) payments are <strong>final and non-refundable</strong> once delivered. Success fees remain subject to the 90-day attribution and cutoff rules in our
             <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms of Service, Policies &amp; Mutual NDA</a>.
           </span>
         </label>
