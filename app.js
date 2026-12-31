@@ -453,3 +453,174 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+const VCA_SESSION_KEY = "vca_client_session_v1";
+const VCA_PLAN_CAPS = Object.freeze({
+  sprint_299: 250,
+  standard: 500,
+  monthly_850: 500,
+  managed_8500: 500,
+  annual_8500: 500
+});
+
+function getApiUrl_() {
+  return (window.API_URL || window.VCA_API_URL || "").trim();
+}
+
+function readClientSession_() {
+  try {
+    const raw = sessionStorage.getItem(VCA_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.email || parsed.status !== "active") return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeClientSession_(session) {
+  sessionStorage.setItem(VCA_SESSION_KEY, JSON.stringify(session));
+}
+
+function clearClientSession_() {
+  sessionStorage.removeItem(VCA_SESSION_KEY);
+}
+
+function applyClientSessionUi_(session) {
+  const capBadge = document.getElementById("invoiceCapBadge");
+  const tierSelect = document.getElementById("tierSelect");
+  const statusEl = document.getElementById("clientAuthStatus");
+  const lockBtn = document.getElementById("lockSessionBtn");
+
+  if (!session) {
+    if (capBadge) capBadge.textContent = "Batch cap: 500/batch · 6h TAT";
+    if (statusEl) statusEl.textContent = "Portal locked — enter email & access key.";
+    if (lockBtn) lockBtn.hidden = true;
+    return;
+  }
+
+  const effectiveCap =
+    Number(session.batchCap) || VCA_PLAN_CAPS[session.plan] || 500;
+  const tatHours = Number(session.tatHours) || 6;
+
+  window.vcaActiveSession = {
+    email: session.email,
+    plan: session.plan,
+    status: session.status,
+    batchCap: effectiveCap,
+    tatHours: tatHours,
+    verifiedAt: session.verifiedAt
+  };
+
+  if (tierSelect && session.plan) {
+    const hasOption = Array.from(tierSelect.options).some(
+      opt => opt.value === session.plan
+    );
+    if (hasOption) tierSelect.value = session.plan;
+  }
+
+  if (typeof window.syncTierUi === "function") {
+    window.syncTierUi();
+  }
+
+  if (capBadge) {
+    capBadge.textContent = `Batch cap: ${effectiveCap}/batch · ${tatHours}h TAT`;
+  }
+  if (statusEl) {
+    statusEl.textContent = `Unlocked: ${session.email} (${session.plan} · ${effectiveCap}/batch)`;
+  }
+  if (lockBtn) lockBtn.hidden = false;
+}
+
+async function verifyClientAccessKey_(email, accessKey) {
+  const apiUrl = getApiUrl_();
+  if (!apiUrl) {
+    throw new Error("Missing API_URL configuration.");
+  }
+
+  const res = await fetch(apiUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "verify_client_key",
+      email: String(email || "").trim().toLowerCase(),
+      accessKey: String(accessKey || "").trim().toUpperCase()
+    })
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data || !data.ok) {
+    throw new Error((data && data.error) || "Invalid email or access key.");
+  }
+
+  const plan = String(data.plan || "standard").trim();
+  const batchCap = Number(data.batchCap) || VCA_PLAN_CAPS[plan] || 500;
+
+  return {
+    email: String(data.email || email).trim().toLowerCase(),
+    plan,
+    status: String(data.status || "active").trim().toLowerCase(),
+    batchCap,
+    tatHours: Number(data.tatHours) || 6,
+    verifiedAt: new Date().toISOString()
+  };
+}
+
+function initClientPortalAuth_() {
+  const form = document.getElementById("clientLoginForm");
+  const lockBtn = document.getElementById("lockSessionBtn");
+  const statusEl = document.getElementById("clientAuthStatus");
+
+  applyClientSessionUi_(readClientSession_());
+
+  if (lockBtn) {
+    lockBtn.addEventListener("click", () => {
+      clearClientSession_();
+      window.vcaActiveSession = null;
+      applyClientSessionUi_(null);
+    });
+  }
+
+  if (!form) return;
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const emailInput =
+      form.querySelector('input[name="email"], #clientEmail, #loginEmail');
+    const keyInput =
+      form.querySelector('input[name="accessKey"], #clientAccessKey, #accessKey');
+    const submitBtn = form.querySelector('button[type="submit"]');
+
+    const email = emailInput ? emailInput.value.trim() : "";
+    const accessKey = keyInput ? keyInput.value.trim() : "";
+
+    if (!email || !accessKey) {
+      if (statusEl) statusEl.textContent = "Enter both email and access key.";
+      return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+    if (statusEl) statusEl.textContent = "Verifying access key...";
+
+    try {
+      const session = await verifyClientAccessKey_(email, accessKey);
+      writeClientSession_(session);
+      applyClientSessionUi_(session);
+      if (keyInput) keyInput.value = "";
+    } catch (err) {
+      clearClientSession_();
+      window.vcaActiveSession = null;
+      applyClientSessionUi_(null);
+      if (statusEl) {
+        statusEl.textContent = err && err.message ? err.message : "Verification failed.";
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", initClientPortalAuth_);
+
