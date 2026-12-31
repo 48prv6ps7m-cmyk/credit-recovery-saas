@@ -3,167 +3,452 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VendorCredit AI — Vendor Credit Recovery &amp; Claims Portal</title>
+  <title>VendorCredit AI — Recover Overpayments &amp; Unapplied Credits</title>
   <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg:#0b1020; --card:#121a33; --card-2:#0e152b; --text:#eef2ff;
-      --muted:#9fb0d8; --accent:#4f8cff; --accent-2:#22c55e; --warn:#f59e0b; --border:#243158;
+      --bg: #020617;
+      --card: #0f172a;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --warn: #f59e0b;
     }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
-    a { color:#9ec2ff; text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    .wrap { max-width:1040px; margin:0 auto; padding:24px 18px 72px; }
-    .nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; background:var(--card); border:1px solid var(--border); border-radius:12px; margin-bottom:20px; }
-    .brand { font-weight:700; font-size:16px; letter-spacing:0.2px; }
-    .nav-links { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-    .btn { display:inline-block; background:var(--accent); color:#fff; padding:10px 16px; border-radius:8px; font-weight:600; font-size:14px; border:0; cursor:pointer; }
-    .btn:hover { text-decoration:none; opacity:0.95; }
-    .btn.secondary { background:#1b284e; border:1px solid var(--border); color:var(--text); }
-    .btn.ghost { background:transparent; border:1px solid var(--border); color:var(--muted); }
-    .hero { background:linear-gradient(180deg,#152042 0%,var(--card) 100%); border:1px solid var(--border); border-radius:14px; padding:32px 24px; margin-bottom:20px; }
-    .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; background:#1b2a52; color:#cfe0ff; margin-bottom:12px; }
-    h1 { margin:0 0 10px; font-size:clamp(26px,4vw,38px); line-height:1.18; }
-    h2 { margin:0 0 10px; font-size:20px; }
-    h3 { margin:0 0 6px; font-size:17px; }
-    .muted { color:var(--muted); font-size:14px; }
-    .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:16px; margin-bottom:20px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; }
-    .price { font-size:28px; font-weight:700; margin:6px 0; }
-    .price span { font-size:13px; font-weight:400; color:var(--muted); }
-    ul { margin:10px 0 16px; padding-left:18px; color:var(--muted); font-size:14px; }
-    li { margin-bottom:6px; }
-    pre { background:#070b16; border:1px solid var(--border); border-radius:8px; padding:14px; overflow:auto; font-size:12px; white-space:pre-wrap; margin:10px 0 0; }
-    .notice { background:var(--card-2); border:1px solid var(--warn); border-radius:10px; padding:14px 16px; font-size:13px; color:#fde68a; margin-top:16px; }
-    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px; }
-    .status { font-size:12px; color:var(--muted); }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      padding: 20px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+
+    /* Nav */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo { font-size: 20px; font-weight: 800; color: var(--accent-hover); text-decoration: none; }
+    .logo span { color: #fff; }
+    .nav-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; padding: 7px 10px; }
+    .nav-links a:hover { color: #fff; }
+    .nav-links a.btn { color: var(--bg); }
+    .nav-links a.btn:hover { color: var(--bg); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--accent);
+      color: var(--bg);
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 8px;
+      text-decoration: none;
+      border: 1px solid var(--accent);
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-ghost { background: var(--card); color: var(--text); border-color: #334155; }
+    .btn-ghost:hover { background: #1e293b; border-color: #475569; }
+    .btn-sm { padding: 7px 12px; font-size: 12px; }
+
+    /* Hero */
+    .hero {
+      margin-top: 24px;
+      background: linear-gradient(145deg, #0f172a 0%, #06281e 100%);
+      border: 1px solid #134e4a;
+      border-radius: 16px;
+      padding: 28px;
+      display: grid;
+      gap: 18px;
+    }
+    .pill {
+      display: inline-block;
+      width: fit-content;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-hover);
+      background: #064e3b66;
+      border: 1px solid #059669;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; }
+    .lead { color: #cbd5e1; max-width: 68ch; font-size: 15px; }
+    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 6px;
+    }
+    .metric {
+      background: #02061799;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .metric strong { display: block; font-size: 20px; color: var(--accent-hover); }
+    .metric span { font-size: 12px; color: var(--muted); }
+
+    /* Sections */
+    .section {
+      margin-top: 22px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .section-head p { color: var(--muted); font-size: 13px; }
+
+    /* Sample table */
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .filter-btn {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-btn.active { background: #064e3b; color: #6ee7b7; border-color: #059669; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: var(--muted); border-bottom: 1px solid var(--border); padding: 9px 8px; }
+    td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #e2e8f0;
+    }
+
+    /* Pricing */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .plan {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .plan.featured { border-color: var(--accent); box-shadow: 0 0 0 1px #10b98133; }
+    .price { font-size: 26px; font-weight: 800; margin: 8px 0 4px; }
+    .price small { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .plan-sub { font-size: 12px; color: var(--accent-hover); font-weight: 600; margin-bottom: 6px; }
+    .plan ul { list-style: none; font-size: 13px; color: #cbd5e1; display: grid; gap: 6px; margin-top: 8px; }
+    .plan li::before { content: "✓ "; color: var(--accent-hover); font-weight: 700; }
+
+    .nda-callout {
+      margin-top: 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .disclosure {
+      margin-top: 14px;
+      background: #171406;
+      border: 1px solid var(--warn);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #fef3c7;
+    }
+    .disclosure label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .disclosure input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      flex: 0 0 auto;
+    }
+    .disclosure a { color: #fde68a; font-weight: 600; }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #064e3b;
+      color: #ecfdf5;
+      border: 1px solid #10b981;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+      z-index: 50;
+    }
+    footer {
+      margin-top: 24px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: #fff; }
   </style>
 </head>
 <body>
-  <main class="wrap">
-    <nav class="nav" aria-label="Primary Navigation">
-      <div class="brand">VendorCredit AI <span class="badge" style="margin:0 0 0 6px;">vendorcreditai.online</span></div>
-      <div class="nav-links">
-        <a class="btn secondary" href="./portal.html">Client Portal</a>
-        <a class="btn ghost" href="./admin.html">Admin Console</a>
-        <a class="btn ghost" href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms &amp; NDA</a>
-      </div>
-    </nav>
+  <div class="wrap">
+    <header class="nav">
+      <a class="logo" href="index.html">VendorCredit<span>AI</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#sample">Sample Audit</a>
+        <a href="#offers">Offers &amp; Pricing</a>
+        <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms &amp; NDA</a>
+        <a href="admin.html">Admin</a>
+        <a class="btn btn-sm" href="portal.html">Client Portal</a>
+      </nav>
+    </header>
 
     <section class="hero">
-      <span class="badge">Accounts Payable Credit Recovery</span>
-      <h1>Recover Overpayments, Duplicate Invoices &amp; Unapplied Credits</h1>
-      <p class="muted" style="max-width:720px;margin:0;">
-        Scan PDFs and CSV ledgers, package verified supplier claims, and manage opt-in recovery workflows.
-        Choose client-sent claim packages or the annual managed tier with documented supplier consent.
+      <span class="pill">AP Credit Recovery • Human-Reviewed Workflow</span>
+      <h1>Turn AP invoice discrepancies into recovered vendor credits.</h1>
+      <p class="lead">
+        Scan ledgers locally in your browser for duplicate payments, overbilled unit prices, and unapplied credit memos—then route verified claims through human review before any supplier outreach is sent.
       </p>
-      <div class="row">
-        <a class="btn" href="./portal.html">Open Claims &amp; Onboarding Portal</a>
-        <a class="btn secondary" href="./admin.html">Open Admin Console</a>
-        <a class="btn ghost" href="#pricing">Compare Plans &amp; Checkout</a>
+      <div class="hero-actions">
+        <a class="btn" href="#offers">View Offers &amp; Wise Checkout</a>
+        <a class="btn btn-ghost" href="portal.html">Launch Portal &amp; Audit Agent</a>
+        <a class="btn btn-ghost" href="admin.html">Admin Console</a>
+      </div>
+      <div class="metrics">
+        <div class="metric"><strong>$14,820</strong><span>Sample recoverable balance</span></div>
+        <div class="metric"><strong>100% Local</strong><span>CSV scan runs in browser</span></div>
+        <div class="metric"><strong>Key-Gated</strong><span>Portal unlocks after payment</span></div>
       </div>
     </section>
 
-    <section id="pricing" class="grid-2">
-      <article class="card">
-        <span class="badge">Standard / Monthly</span>
-        <h3>Client-Sent Claims Package</h3>
-        <div class="price">$850 <span>USD / month + 10% success fee</span></div>
-        <p class="muted">Best for teams that want PDF/CSV discrepancy scanning and forwardable supplier drafts sent from their own inbox.</p>
-        <ul>
-          <li>Local CSV ledger parsing + transient PDF invoice scanning</li>
-          <li>Ready-to-send supplier claims package draft</li>
-          <li>90-day attribution &amp; cutoff rules per Terms</li>
-        </ul>
-        <div class="row">
-          <a class="btn" data-checkout-tier="monthly" href="#checkout-setup">Checkout — Monthly ($850/mo)</a>
-          <a class="btn secondary" href="./portal.html?tier=standard">Start in Portal</a>
-        </div>
-      </article>
-
-      <article class="card" style="border-color:var(--accent);">
-        <span class="badge">Annual / Managed</span>
-        <h3>Opt-In Supplier Recovery</h3>
-        <div class="price">$8,500 <span>USD / year + 7.5% success fee</span></div>
-        <p class="muted">Includes 2 months equivalent savings and opt-in-gated supplier outreach after verified client attestation.</p>
-        <ul>
-          <li>Everything in Standard + dedicated workflow tracking</li>
-          <li>Attested supplier opt-in &amp; limited LOA support</li>
-          <li>Credits &amp; refunds issued directly to client</li>
-        </ul>
-        <div class="row">
-          <a class="btn" data-checkout-tier="annual" href="#checkout-setup">Checkout — Annual ($8,500/yr)</a>
-          <a class="btn secondary" href="./portal.html?tier=managed_8500">Start Managed Intake</a>
-        </div>
-      </article>
-    </section>
-
-    <section class="card" style="margin-bottom:20px;">
-      <div class="row" style="justify-content:space-between;margin-top:0;">
+    <section id="sample" class="section">
+      <div class="section-head">
         <div>
-          <h2 style="margin-bottom:4px;">Sample Claim Preview</h2>
-          <p class="muted" style="margin:0;">Example payload &amp; forwardable summary before you enter live client data in <code>portal.html</code>.</p>
+          <h2>Sample Recovery Findings</h2>
+          <p>Illustrative example output—not live client data.</p>
         </div>
-        <button id="copySampleBtn" type="button" class="btn secondary">Copy Sample JSON</button>
+        <div class="filters" role="group" aria-label="Filter sample findings">
+          <button class="filter-btn active" data-filter="all" type="button">All</button>
+          <button class="filter-btn" data-filter="duplicate" type="button">Duplicate</button>
+          <button class="filter-btn" data-filter="overcharge" type="button">Overcharge</button>
+          <button class="filter-btn" data-filter="credit" type="button">Unapplied Credit</button>
+        </div>
       </div>
-      <pre id="samplePreview">{
-  "claim_ref": "CLM-2026-104",
-  "tier": "standard",
-  "client_name": "BlueRidge Distribution",
-  "client_email": "ap@blueridge.example",
-  "supplier_name": "Pacific Pallet & Crate",
-  "supplier_email": "billing@pacificpallet.example",
-  "summary": "Duplicate freight charge on INV-8841 ($1,450.00) + damaged pallet credit ($620.00)",
-  "scan_summary": "CSV rows=2, CSV total=$2070, PDF amounts=[1450.00, 620.00]"
-}</pre>
-      <div id="copyStatus" class="status" style="margin-top:8px;"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Vendor</th><th>Ref #</th><th>Finding</th><th>Est. Credit</th><th>Action</th></tr>
+          </thead>
+          <tbody id="sampleBody"></tbody>
+        </table>
+      </div>
     </section>
 
-    <section id="checkout-setup" class="card">
-      <h2>Final-Sale Policy &amp; Payment Link Wiring</h2>
-      <p class="muted" style="margin:0;">
-        All onboarding, Monthly ($850/mo), and Annual ($8,500/yr) payments are <strong>final and non-refundable</strong> once delivered.
-        Success fees apply only to verified credits/refunds within the 90-day attribution window under our
-        <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms of Service, Policies &amp; Mutual NDA</a>.
-      </p>
-      <div class="notice">
-        <strong>Payment Links Not Wired Yet:</strong> Replace <code>STRIPE_MONTHLY_URL</code> and <code>STRIPE_ANNUAL_URL</code> in the script below with your live checkout links before accepting card payments.
+    <section id="offers" class="section">
+      <div class="section-head">
+        <div>
+          <h2>Offers &amp; Pricing (Wise Settlement)</h2>
+          <p>Put your work email in your Wise transfer reference so we can issue your <code>PaidClients</code> portal key.</p>
+        </div>
+      </div>
+
+      <div class="nda-callout" style="margin-top: 0; margin-bottom: 16px;">
+        <div>
+          <strong>How Wise Checkout &amp; Activation Works:</strong>
+          <ol style="margin: 6px 0 0 18px; font-size: 13px; color: #cbd5e1;">
+            <li>Select your plan below to open the Wise transfer page and include your <strong>work email</strong> in the payment reference.</li>
+            <li>Once settlement clears, we email your <strong>portal link + single-client access key</strong> (typically within one business day).</li>
+            <li>We never ask suppliers to change bank routing details; supplier claim outreach requires an active recovery plan, and success fees apply only to verified credits within the 90-day attribution window.</li>
+            <li>All plan fees are final sale once delivered; for unmatched transfers or activation issues, email <code>ap@vendorcreditai.online</code> with your Wise receipt.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="pricing-grid">
+        <article class="plan">
+          <div>
+            <span class="tag">One-Time Audit</span>
+            <h3>AP Recovery Sprint</h3>
+            <div class="price">$299 <small>/ one-time</small></div>
+            <ul>
+              <li>1 entity, up to 6 months of CSV ledger data</li>
+              <li>Up to 10 prioritized discrepancy findings</li>
+              <li>Audit-only: upgrade to send supplier claims</li>
+            </ul>
+          </div>
+          <a class="btn btn-ghost pay-link" href="REPLACE_WITH_WISE_SPRINT_LINK" data-plan="AP Recovery Sprint ($299)" target="_blank" rel="noopener noreferrer">
+            Pay $299 via Wise
+          </a>
+        </article>
+
+        <article class="plan featured">
+          <div>
+            <span class="tag">Most Popular</span>
+            <h3>HITL Recovery Queue</h3>
+            <div class="price">$850 <small>/ month</small></div>
+            <div class="plan-sub">10% success fee on verified credits recovered</div>
+            <ul>
+              <li>Local browser ledger scanning for discrepancies</li>
+              <li>Human-reviewed supplier outreach &amp; claim sending</li>
+              <li>Full claim status tracking and audit trail</li>
+            </ul>
+          </div>
+          <a class="btn pay-link" href="REPLACE_WITH_WISE_MONTHLY_850_LINK" data-plan="Monthly ($850/mo)" target="_blank" rel="noopener noreferrer">
+            Pay $850/mo via Wise
+          </a>
+        </article>
+
+        <article class="plan featured">
+          <div>
+            <span class="tag">2 Months Off</span>
+            <h3>Annual Recovery Plan</h3>
+            <div class="price">$8,500 <small>/ year</small></div>
+            <div class="plan-sub">7.5% recovery percentage on verified credits recovered</div>
+            <ul>
+              <li>Everything in the monthly recovery plan</li>
+              <li>Two months off compared to monthly billing</li>
+              <li>Priority onboarding and dispute support</li>
+            </ul>
+          </div>
+          <a class="btn pay-link" href="REPLACE_WITH_WISE_ANNUAL_8500_LINK" data-plan="Annual ($8,500/yr)" target="_blank" rel="noopener noreferrer">
+            Pay $8,500/yr via Wise
+          </a>
+        </article>
+      </div>
+
+      <div id="vca-final-sale-disclosure" class="disclosure">
+        <label for="finalSaleAck">
+          <input id="finalSaleAck" type="checkbox" required />
+          <span>
+            <strong>Final-Sale, No-Refund &amp; Success-Fee Disclosure:</strong> All onboarding, sprint, monthly ($850/mo), and annual ($8,500/yr) payments are <strong>final and non-refundable</strong> once delivered. Success fees remain subject to the 90-day attribution and cutoff rules in our
+            <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms of Service, Policies &amp; Mutual NDA</a>.
+          </span>
+        </label>
+      </div>
+
+      <div class="nda-callout">
+        <span><strong>Zero-retention security &amp; Limited Letter of Authorization:</strong> Portal access keys are issued after Wise settlement; success fees are invoiced only after credits post directly to your account.</span>
+        <a class="btn btn-sm btn-ghost" href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">
+          Review Terms &amp; Mutual NDA
+        </a>
       </div>
     </section>
-  </main>
+
+    <footer>
+      <span>VendorCredit AI • Sample figures shown for demonstration</span>
+      <div>
+        <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms &amp; NDA</a> •
+        <a href="portal.html">Portal</a> •
+        <a href="admin.html">Admin</a> •
+        <a href="mailto:ap@vendorcreditai.online">ap@vendorcreditai.online</a>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const VCA_PAYMENT_LINKS = Object.freeze({
-      monthly: "REPLACE_WITH_STRIPE_MONTHLY_URL",
-      annual: "REPLACE_WITH_STRIPE_ANNUAL_URL"
+    const SAMPLES = [
+      { vendor: "Global Supply Co", ref: "INV-10482", type: "duplicate", label: "Duplicate Payment", amount: 4620.00 },
+      { vendor: "Apex Packaging Ltd", ref: "INV-88319", type: "overcharge", label: "Unit Price Overcharge (+8%)", amount: 6140.00 },
+      { vendor: "Harbor Freight & Logistics", ref: "CM-3094", type: "credit", label: "Unapplied Credit Memo", amount: 4060.00 }
+    ];
+
+    const sampleBody = document.getElementById("sampleBody");
+    const finalSaleAck = document.getElementById("finalSaleAck");
+    const toast = document.getElementById("toast");
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.style.display = "block";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { toast.style.display = "none"; }, 3400);
+    }
+
+    function renderSamples(filter) {
+      const rows = filter === "all" ? SAMPLES : SAMPLES.filter(s => s.type === filter);
+      sampleBody.innerHTML = rows.map(r => `
+        <tr>
+          <td><strong>${r.vendor}</strong></td>
+          <td>${r.ref}</td>
+          <td><span class="tag">${r.label}</span></td>
+          <td>$${r.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+          <td><a class="btn btn-sm btn-ghost" href="portal.html">Review in Portal</a></td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderSamples(btn.dataset.filter);
+      });
     });
 
-    document.querySelectorAll("[data-checkout-tier]").forEach(el => {
-      const tier = el.getAttribute("data-checkout-tier");
-      const url = VCA_PAYMENT_LINKS[tier];
-      if (url && !url.startsWith("REPLACE_WITH_")) {
-        el.href = url;
-        el.target = "_blank";
-        el.rel = "noopener noreferrer";
-      } else {
-        el.addEventListener("click", e => {
+    document.querySelectorAll(".pay-link").forEach(link => {
+      link.addEventListener("click", (e) => {
+        if (!finalSaleAck.checked) {
           e.preventDefault();
-          document.getElementById("copyStatus").textContent =
-            `Add your ${tier} checkout URL in VCA_PAYMENT_LINKS inside index.html first.`;
-        });
-      }
+          finalSaleAck.focus();
+          showToast("Check the Final-Sale & No-Refund disclosure before opening Wise checkout.");
+          return;
+        }
+        const href = link.getAttribute("href") || "";
+        if (href.startsWith("REPLACE_WITH_")) {
+          e.preventDefault();
+          showToast(`Add your Wise payment link for "${link.dataset.plan}" before publishing.`);
+        }
+      });
     });
 
-    document.getElementById("copySampleBtn").addEventListener("click", async () => {
-      const text = document.getElementById("samplePreview").textContent;
-      const status = document.getElementById("copyStatus");
-      try {
-        await navigator.clipboard.writeText(text);
-        status.textContent = "Sample claim JSON copied to clipboard.";
-      } catch {
-        status.textContent = "Copy blocked by browser — select the JSON block manually.";
-      }
-    });
+    renderSamples("all");
   </script>
 </body>
 </html>
