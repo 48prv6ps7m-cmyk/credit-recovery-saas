@@ -3,8 +3,7 @@
 // app.js — Full VendorCredit AI frontend controller
 const VCA_CONFIG = Object.freeze({
   API_URL: "https://script.google.com/macros/s/AKfycbwuLg_UxqkcOBLmrJHXrpgnp_ySoL0iJASWDMwF-FjgF8zySuhMpyaTRVUQzmzI-6vlUw/exec",
-  PDF_SCANNER_URL: "https://credit-recovery-saas.fly.dev/", // FastAPI host or Cloudflare Worker proxy
-  PDF_ACCESS_KEY: "REPLACE_WITH_ROTATED_ACCESS_KEY",
+  PDF_SCANNER_URL: "vca-pdf-proxy.eushanemckenzie17.workers.dev", // FastAPI host or Cloudflare Worker proxy
   NOTION_TERMS_URL: "https://www.notion.so/REPLACE_WITH_YOUR_NOTION_TERMS_SLUG",
   DOMAIN: "vendorcreditai.online",
   TIERS: {
