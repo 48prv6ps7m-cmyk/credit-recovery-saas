@@ -3,7 +3,7 @@
 // app.js — Full VendorCredit AI frontend controller
 const VCA_CONFIG = Object.freeze({
   API_URL: "https://script.google.com/macros/s/AKfycbxXDgilpCIusGEhHIXfOpI9ttE2ter7vj5JNm7WZipjYtfoe07Lqh9nvqEajftM41cJhA/exec",
-  PDF_SCANNER_URL: "https://vca-pdf-proxy.eushanemckenzie17.workers.dev", // Cloudflare Worker proxy (no trailing slash)
+  PDF_SCANNER_URL: "https://vca-pdf-proxy.eushanemckenzie17.workers.dev",
   NOTION_TERMS_URL: "https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543",
   DOMAIN: "vendorcreditai.online",
   TAT_HOURS: 6,
@@ -16,28 +16,38 @@ const VCA_CONFIG = Object.freeze({
 });
 
 const VCA_PLAN_LIMITS = Object.freeze({
-  sprint_299: { maxInvoices: 250, tatHours: 6, label: "Sprint (250/batch)" },
-  standard: { maxInvoices: 500, tatHours: 6, label: "Standard (500/batch)" },
-  managed_8500: { maxInvoices: 500, tatHours: 6, label: "Managed (500/batch)" }
+  sprint_299: { maxInvoices: 250, tatHours: 6, label: "Sprint (250/batch)", feeRate: 0 },
+  standard: { maxInvoices: 500, tatHours: 6, label: "Standard (500/batch)", feeRate: 0.10 },
+  monthly_850: { maxInvoices: 500, tatHours: 6, label: "Monthly (500/batch)", feeRate: 0.10 },
+  managed_8500: { maxInvoices: 500, tatHours: 6, label: "Managed (500/batch)", feeRate: 0.075 },
+  annual_8500: { maxInvoices: 500, tatHours: 6, label: "Annual (500/batch)", feeRate: 0.075 }
 });
 
 const STORAGE_KEYS = Object.freeze({
   SUPPLIERS: "vca_suppliers_v1",
-  PREFILL: "vca_prefill_claim_v1"
+  CLIENT_SESSION: "vca_client_session_v1",
+  ADMIN_PASSCODE: "vca_admin_passcode_v1"
 });
 
 function getPlanLimit(tier) {
   return VCA_PLAN_LIMITS[tier] || VCA_PLAN_LIMITS.standard;
 }
 
+function getEffectiveCap(tier) {
+  const sessionCap = Number(window.vcaActiveSession?.batchCap);
+  if (sessionCap > 0) return sessionCap;
+  return getPlanLimit(tier).maxInvoices;
+}
+
 function enforceBatchCap(tier, invoiceCount) {
   const limit = getPlanLimit(tier);
-  if (invoiceCount > limit.maxInvoices) {
+  const maxInvoices = getEffectiveCap(tier);
+  if (invoiceCount > maxInvoices) {
     throw new Error(
-      `Batch exceeds ${limit.label} limit (${invoiceCount}/${limit.maxInvoices} invoices). Split your CSV/PDF upload or upgrade tiers.`
+      `Batch exceeds ${limit.label} limit (${invoiceCount}/${maxInvoices} invoices). Split your CSV/PDF upload or upgrade tiers.`
     );
   }
-  return limit;
+  return { ...limit, maxInvoices };
 }
 
 function parseCsvText(csvText) {
@@ -50,14 +60,11 @@ function parseCsvText(csvText) {
     let inQuotes = false;
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      if (ch === '"') {
-        inQuotes = !inQuotes;
-      } else if (ch === "," && !inQuotes) {
+      if (ch === '"') inQuotes = !inQuotes;
+      else if (ch === "," && !inQuotes) {
         out.push(cur.trim());
         cur = "";
-      } else {
-        cur += ch;
-      }
+      } else cur += ch;
     }
     out.push(cur.trim());
     return out;
@@ -82,12 +89,10 @@ function parseCsvText(csvText) {
 async function scanPdfInvoice(file) {
   const formData = new FormData();
   formData.append("file", file);
-
   const res = await fetch(`${VCA_CONFIG.PDF_SCANNER_URL}/scan-pdf`, {
     method: "POST",
     body: formData
   });
-
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.ok) {
     throw new Error(data.detail || data.error || `PDF scanner error (${res.status})`);
@@ -108,7 +113,6 @@ function buildClientForwardableDraft(payload) {
     `Review SLA: Target ${tatHours}-hour HITL review & verification turnaround.`,
     ``,
     `Please reply directly to ${payload.clientEmail} to confirm receipt or dispute details.`,
-    `Note: Future automated status notices from VendorCredit AI are only sent if your organization opts in.`,
     `Terms & Policies: ${VCA_CONFIG.NOTION_TERMS_URL}`
   ].join("\n");
 }
@@ -122,23 +126,47 @@ async function postToAppsScript(body) {
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(body)
   });
-  const data = await res.json();
-  if (!data.ok) throw new Error(data.error || "Apps Script rejected request.");
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("Apps Script returned non-JSON response. Check Web App deployment permissions.");
+  }
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || `Apps Script rejected request (${res.status}).`);
+  }
   return data;
 }
 
 function loadSuppliers() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEYS.SUPPLIERS) || "[]");
-  } catch {
-    return [];
-  }
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.SUPPLIERS) || "[]"); }
+  catch { return []; }
 }
 
 function saveSuppliers(list) {
+  try { localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(list)); } catch {}
+}
+
+function readClientSession() {
   try {
-    localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(list));
-  } catch {}
+    const raw = sessionStorage.getItem(STORAGE_KEYS.CLIENT_SESSION);
+    if (!raw) return null;
+    const session = JSON.parse(raw);
+    if (!session?.email || session.status !== "active") return null;
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function writeClientSession(session) {
+  sessionStorage.setItem(STORAGE_KEYS.CLIENT_SESSION, JSON.stringify(session));
+}
+
+function clearClientSession() {
+  sessionStorage.removeItem(STORAGE_KEYS.CLIENT_SESSION);
+  window.vcaActiveSession = null;
 }
 
 function setStatusBox(el, message, type = "ok") {
@@ -155,7 +183,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const scanPdfBtn = document.getElementById("scanPdfBtn");
   const applyPdfToClaimBtn = document.getElementById("applyPdfToClaimBtn");
   const pdfScanOutput = document.getElementById("pdfScanOutput");
-  const loadSampleBtn = document.getElementById("loadSampleBtn");
   const scanOutput = document.getElementById("scanOutput");
   const form = document.getElementById("onboardingForm") || document.getElementById("claimForm");
   const submitOutput = document.getElementById("submitOutput");
@@ -167,39 +194,226 @@ document.addEventListener("DOMContentLoaded", () => {
   let latestPdfResults = [];
   let suppliers = loadSuppliers();
 
-  // Optional tab switcher for portal.html
+  // Portal tab switching
   const tabButtons = document.querySelectorAll(".tab[data-tab]");
   const panels = document.querySelectorAll("section[data-panel]");
-  tabButtons.forEach(btn => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.tab;
-      tabButtons.forEach(b => b.classList.toggle("active", b === btn));
-      panels.forEach(p => { p.hidden = p.dataset.panel !== target; });
-    });
-  });
-
-  // Preselect tier from query string if present
-  const params = new URLSearchParams(window.location.search);
-  const queryTier = params.get("tier");
-  if (tierSelect && Object.values(VCA_CONFIG.TIERS).includes(queryTier)) {
-    tierSelect.value = queryTier;
+  function setActiveTab(target) {
+    tabButtons.forEach(b => b.classList.toggle("active", b.dataset.tab === target));
+    panels.forEach(p => { p.hidden = p.dataset.panel !== target; });
   }
+  tabButtons.forEach(btn => btn.addEventListener("click", () => setActiveTab(btn.dataset.tab)));
 
-  const syncTierUi = () => {
+  // Client portal session UI
+  const loginBox = document.getElementById("clientLoginBox");
+  const workspace = document.getElementById("clientWorkspace");
+  const loginForm = document.getElementById("clientLoginForm");
+  const loginStatus = document.getElementById("clientLoginStatus");
+  const activeClientBadge = document.getElementById("activeClientBadge");
+  const invoiceCapBadge = document.getElementById("invoiceCapBadge");
+  const sprintNotice = document.getElementById("sprintScopeNotice");
+  const lockPortalBtn = document.getElementById("lockPortalBtn");
+
+  function syncTierUi() {
     const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
     if (managedOptInBox) {
       managedOptInBox.style.display = activeTier === VCA_CONFIG.TIERS.MANAGED_8500 ? "block" : "none";
     }
-    const capBadge = document.getElementById("invoiceCapBadge");
-    if (capBadge) {
+    if (invoiceCapBadge) {
       const limit = getPlanLimit(activeTier);
-      capBadge.textContent = `Invoice Cap: ${limit.maxInvoices}/batch · ${limit.tatHours}h TAT`;
+      const cap = getEffectiveCap(activeTier);
+      invoiceCapBadge.textContent = `Invoice Cap: ${cap}/batch · ${limit.tatHours}h TAT`;
     }
-  };
+  }
   tierSelect?.addEventListener("change", syncTierUi);
-  syncTierUi();
 
-  // Supplier Directory (with opt-in / suppression status)
+  function applyClientSession(session) {
+    if (!session) {
+      window.vcaActiveSession = null;
+      if (loginBox) loginBox.hidden = false;
+      if (workspace) workspace.hidden = true;
+      if (activeClientBadge) activeClientBadge.textContent = "Locked";
+      syncTierUi();
+      return;
+    }
+
+    const plan = String(session.plan || "standard").trim();
+    const batchCap = Number(session.batchCap) || getPlanLimit(plan).maxInvoices;
+    window.vcaActiveSession = { ...session, plan, batchCap };
+
+    if (loginBox) loginBox.hidden = true;
+    if (workspace) workspace.hidden = false;
+    if (activeClientBadge) activeClientBadge.textContent = `${session.email} (${plan})`;
+    if (sprintNotice) sprintNotice.hidden = plan !== "sprint_299";
+
+    if (tierSelect) {
+      const match = Array.from(tierSelect.options).find(o => o.value === plan);
+      if (match) tierSelect.value = plan;
+    }
+    syncTierUi();
+  }
+
+  applyClientSession(readClientSession());
+
+  lockPortalBtn?.addEventListener("click", () => {
+    clearClientSession();
+    applyClientSession(null);
+    setStatusBox(loginStatus, "Session locked.", "ok");
+  });
+
+  loginForm?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const email = (document.getElementById("clientEmail")?.value || "").trim().toLowerCase();
+    const accessKey = (document.getElementById("clientAccessKey")?.value || "").trim().toUpperCase();
+    const btn = loginForm.querySelector('button[type="submit"]');
+
+    if (!email || !accessKey) {
+      setStatusBox(loginStatus, "Enter both email and access key.", "error");
+      return;
+    }
+
+    if (btn) btn.disabled = true;
+    setStatusBox(loginStatus, "Verifying access key...", "ok");
+    try {
+      const data = await postToAppsScript({ action: "verify_client_key", email, accessKey });
+      const session = {
+        email: data.email || email,
+        plan: data.plan || "standard",
+        status: data.status || "active",
+        batchCap: Number(data.batchCap) || getPlanLimit(data.plan).maxInvoices,
+        tatHours: Number(data.tatHours) || 6,
+        verifiedAt: new Date().toISOString()
+      };
+      writeClientSession(session);
+      applyClientSession(session);
+      const keyEl = document.getElementById("clientAccessKey");
+      if (keyEl) keyEl.value = "";
+      setStatusBox(loginStatus, `Unlocked ${session.email}.`, "ok");
+    } catch (err) {
+      clearClientSession();
+      applyClientSession(null);
+      setStatusBox(loginStatus, err.message, "error");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  // Admin HITL Queue auth & provisioning
+  const adminAuthBox = document.getElementById("adminAuthBox");
+  const adminLoginForm = document.getElementById("adminLoginForm");
+  const adminPasscodeInput = document.getElementById("adminPasscode");
+  const adminStatus = document.getElementById("adminStatus");
+  const adminProvisionSection = document.getElementById("adminProvisionSection");
+  const adminQueueSection = document.getElementById("adminQueueSection");
+  const provisionClientForm = document.getElementById("provisionClientForm");
+  const provisionStatus = document.getElementById("provisionStatus");
+  const provisionOutputBox = document.getElementById("provisionOutputBox");
+  const provisionInviteText = document.getElementById("provisionInviteText");
+  const copyInviteBtn = document.getElementById("copyInviteBtn");
+  const lockAdminBtn = document.getElementById("lockAdminBtn");
+
+  function setAdminUnlocked(unlocked) {
+    if (adminAuthBox) adminAuthBox.hidden = unlocked;
+    if (adminProvisionSection) adminProvisionSection.hidden = !unlocked;
+    if (adminQueueSection) adminQueueSection.hidden = !unlocked;
+  }
+
+  function getSavedAdminPasscode() {
+    try { return sessionStorage.getItem(STORAGE_KEYS.ADMIN_PASSCODE) || ""; }
+    catch { return ""; }
+  }
+
+  function saveAdminPasscode(code) {
+    try { sessionStorage.setItem(STORAGE_KEYS.ADMIN_PASSCODE, code); } catch {}
+  }
+
+  function clearAdminPasscode() {
+    try { sessionStorage.removeItem(STORAGE_KEYS.ADMIN_PASSCODE); } catch {}
+  }
+
+  setAdminUnlocked(Boolean(getSavedAdminPasscode()));
+
+  lockAdminBtn?.addEventListener("click", () => {
+    clearAdminPasscode();
+    setAdminUnlocked(false);
+    setActiveTab("admin");
+    setStatusBox(adminStatus, "Admin locked.", "ok");
+  });
+
+  adminLoginForm?.addEventListener("submit", async e => {
+    e.preventDefault();
+    setActiveTab("admin");
+    const passcode = (adminPasscodeInput?.value || "").trim();
+    const btn = adminLoginForm.querySelector('button[type="submit"]');
+    if (!passcode) {
+      setStatusBox(adminStatus, "Enter ADMIN_PASSCODE.", "error");
+      return;
+    }
+
+    if (btn) btn.disabled = true;
+    setStatusBox(adminStatus, "Verifying admin passcode...", "ok");
+    try {
+      await postToAppsScript({ action: "verify_admin", adminPasscode: passcode });
+      saveAdminPasscode(passcode);
+      if (adminPasscodeInput) adminPasscodeInput.value = "";
+      setAdminUnlocked(true);
+      setStatusBox(adminStatus, "Admin unlocked.", "ok");
+    } catch (err) {
+      clearAdminPasscode();
+      setAdminUnlocked(false);
+      setActiveTab("admin");
+      setStatusBox(adminStatus, err.message || "Unauthorized", "error");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  provisionClientForm?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const adminPasscode = getSavedAdminPasscode();
+    if (!adminPasscode) {
+      setAdminUnlocked(false);
+      setStatusBox(adminStatus, "Session expired. Re-enter ADMIN_PASSCODE.", "error");
+      return;
+    }
+
+    const email = (document.getElementById("provEmail")?.value || "").trim().toLowerCase();
+    const plan = document.getElementById("provPlan")?.value || "monthly_850";
+    const status = document.getElementById("provStatus")?.value || "active";
+    const accessKey = (document.getElementById("provKey")?.value || "").trim().toUpperCase();
+    const rotateKey = Boolean(document.getElementById("provRotateKey")?.checked);
+
+    setStatusBox(provisionStatus, "Provisioning client key...", "ok");
+    try {
+      const res = await postToAppsScript({
+        action: "provision_client",
+        adminPasscode,
+        email,
+        plan,
+        status,
+        accessKey,
+        rotateKey
+      });
+      setStatusBox(provisionStatus, `Saved ${res.email} (${res.plan}, cap ${res.batchCap}/batch).`, "ok");
+      if (provisionInviteText && provisionOutputBox) {
+        provisionInviteText.value = res.inviteText || "";
+        provisionOutputBox.hidden = false;
+      }
+    } catch (err) {
+      setStatusBox(provisionStatus, err.message, "error");
+    }
+  });
+
+  copyInviteBtn?.addEventListener("click", async () => {
+    if (!provisionInviteText?.value) return;
+    try {
+      await navigator.clipboard.writeText(provisionInviteText.value);
+      setStatusBox(provisionStatus, "Invite copied.", "ok");
+    } catch {
+      setStatusBox(provisionStatus, "Select and copy the invite text manually.", "error");
+    }
+  });
+
+  // Supplier Directory
   const supplierForm = document.getElementById("supplierForm");
   const suppliersBody = document.getElementById("suppliersBody");
   const supplierStatus = document.getElementById("supplierStatus");
@@ -261,16 +475,16 @@ document.addEventListener("DOMContentLoaded", () => {
     saveSuppliers(suppliers);
     renderSuppliers();
     supplierForm.reset();
-    document.getElementById("supId").value = "";
+    const supIdEl = document.getElementById("supId");
+    if (supIdEl) supIdEl.value = "";
     setStatusBox(supplierStatus, `Saved ${entry.vendor} (${entry.optInState}).`, "ok");
   });
 
   suppliersBody?.addEventListener("click", e => {
     const fillId = e.target.dataset?.fillSup;
     const delId = e.target.dataset?.delSup;
-    if (fillId) {
-      applySupplierToClaim(suppliers.find(s => s.id === fillId));
-    } else if (delId) {
+    if (fillId) applySupplierToClaim(suppliers.find(s => s.id === fillId));
+    else if (delId) {
       suppliers = suppliers.filter(s => s.id !== delId);
       saveSuppliers(suppliers);
       renderSuppliers();
@@ -283,30 +497,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   renderSuppliers();
 
-  // Sample loader
-  loadSampleBtn?.addEventListener("click", () => {
-    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    setVal("claimRef", "CLM-2026-104");
-    setVal("clientName", "BlueRidge Distribution");
-    setVal("clientEmail", "ap@blueridge.example");
-    setVal("supplierName", "Pacific Pallet & Crate");
-    setVal("claimVendor", "Pacific Pallet & Crate");
-    setVal("supplierEmail", "billing@pacificpallet.example");
-    setVal("claimVendorEmail", "billing@pacificpallet.example");
-    setVal("claimAmount", "2070.00");
-    setVal("claimSummary", "Duplicate freight charge on INV-8841 ($1,450.00) + damaged pallet credit ($620.00).");
-    setVal("claimNotes", "Duplicate freight charge on INV-8841 ($1,450.00) + damaged pallet credit ($620.00).");
-  });
-
   // PDF Proxy scan
   async function runPdfScan() {
-    const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
+    const activeTier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
     const files = Array.from(document.getElementById("pdfInput")?.files || []);
     if (!files.length) throw new Error("Select one or more PDF invoices first.");
     enforceBatchCap(activeTier, files.length);
 
     if (pdfScanOutput) pdfScanOutput.textContent = `Scanning ${files.length} PDF(s) via vca-pdf-proxy...`;
-
     const results = [];
     for (const file of files) {
       const data = await scanPdfInvoice(file);
@@ -314,21 +512,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     latestPdfResults = results;
     latestScannedCount = Math.max(latestScannedCount, results.length);
-
     const amounts = results.flatMap(r => r.signals?.amounts_found || []);
-    if (amounts.length) {
-      latestScanSummary = `PDF amounts=[${amounts.join(", ")}]`;
-    }
+    if (amounts.length) latestScanSummary = `PDF amounts=[${amounts.join(", ")}]`;
     if (pdfScanOutput) pdfScanOutput.textContent = JSON.stringify(results, null, 2);
     return results;
   }
 
   scanPdfBtn?.addEventListener("click", async () => {
-    try {
-      await runPdfScan();
-    } catch (err) {
-      if (pdfScanOutput) pdfScanOutput.textContent = `PDF scan error: ${err.message}`;
-    }
+    try { await runPdfScan(); }
+    catch (err) { if (pdfScanOutput) pdfScanOutput.textContent = `PDF scan error: ${err.message}`; }
   });
 
   applyPdfToClaimBtn?.addEventListener("click", () => {
@@ -341,20 +533,16 @@ document.addEventListener("DOMContentLoaded", () => {
     const maxAmt = amounts.length ? Math.max(...amounts.map(n => Number(n) || 0)) : null;
     const amountEl = document.getElementById("claimAmount");
     const notesEl = document.getElementById("claimNotes");
-    const summaryEl = document.getElementById("claimSummary");
     if (amountEl && maxAmt) amountEl.value = maxAmt.toFixed(2);
     const line = `PDF (${first.file}) amounts: [${amounts.join(", ")}]`;
     if (notesEl) notesEl.value = notesEl.value ? `${notesEl.value}\n${line}` : line;
-    if (summaryEl && !summaryEl.value.trim()) summaryEl.value = line;
   });
 
-  // Combined CSV + PDF scan button with batch cap enforcement
   scanBtn?.addEventListener("click", async () => {
-    const activeTier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
+    const activeTier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
     const pdfFiles = Array.from(document.getElementById("pdfInput")?.files || []);
     const csvFiles = Array.from(document.getElementById("csvInput")?.files || []);
     const report = {};
-
     try {
       if (scanOutput) scanOutput.textContent = "Scanning...";
       if (csvFiles.length) {
@@ -369,30 +557,23 @@ document.addEventListener("DOMContentLoaded", () => {
         enforceBatchCap(activeTier, pdfFiles.length);
         report.pdf = await runPdfScan();
       }
-      if (!pdfFiles.length && !csvFiles.length) {
-        throw new Error("Select a PDF, a CSV, or both first.");
-      }
-
+      if (!pdfFiles.length && !csvFiles.length) throw new Error("Select a PDF, a CSV, or both first.");
       const csvRows = (report.csv || []).reduce((s, x) => s + (x.rowCount || 0), 0);
       const csvTotal = (report.csv || []).reduce((s, x) => s + (x.totalAmount || 0), 0);
       const amounts = (report.pdf || []).flatMap(r => r.signals?.amounts_found || []);
       latestScanSummary = `CSV rows=${csvRows}, CSV total=$${csvTotal.toFixed(2)}, PDF amounts=[${amounts.join(", ") || "none"}]`;
-
-      const summaryEl = document.getElementById("claimSummary");
-      if (summaryEl && !summaryEl.value.trim()) summaryEl.value = latestScanSummary;
       if (scanOutput) scanOutput.textContent = JSON.stringify(report, null, 2);
     } catch (err) {
       if (scanOutput) scanOutput.textContent = `Scan error: ${err.message}`;
     }
   });
 
-  // Claim / Onboarding submission with batch cap, ESP anti-ban, SLA & final-sale guards
+  // Claim / Onboarding submission
   form?.addEventListener("submit", async e => {
     e.preventDefault();
     try {
-      const tier = tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
+      const tier = window.vcaActiveSession?.plan || tierSelect?.value || VCA_CONFIG.TIERS.STANDARD;
       const planLimit = enforceBatchCap(tier, latestScannedCount);
-
       const supplierName = (document.getElementById("claimVendor")?.value || document.getElementById("supplierName")?.value || "").trim();
       const supplierEmail = (document.getElementById("claimVendorEmail")?.value || document.getElementById("supplierEmail")?.value || "").trim();
 
@@ -404,21 +585,15 @@ document.addEventListener("DOMContentLoaded", () => {
         throw new Error(`ESP guard blocked submission: ${matchedSupplier.vendor} is marked suppressed/bounced.`);
       }
 
-      const legacyOptIn = Boolean(document.getElementById("supplierOptInConfirmed")?.checked);
-      const portalOptInEl = document.getElementById("claimOptInConfirmed");
-      const supplierOptInConfirmed = portalOptInEl ? Boolean(portalOptInEl.checked) : legacyOptIn;
-
-      const legacyAck = Boolean(document.getElementById("finalSaleAck")?.checked);
-      const portalAckEl = document.getElementById("claimFinalSaleAck");
-      const finalSaleAcknowledged = portalAckEl ? Boolean(portalAckEl.checked) : legacyAck;
-
+      const supplierOptInConfirmed = Boolean(document.getElementById("claimOptInConfirmed")?.checked);
+      const finalSaleAcknowledged = Boolean(document.getElementById("claimFinalSaleAck")?.checked);
       if (!finalSaleAcknowledged) throw new Error("Final-sale disclosure must be checked.");
       if (tier === VCA_CONFIG.TIERS.MANAGED_8500 && !supplierOptInConfirmed) {
         throw new Error("$8,500/yr Managed tier requires verified supplier opt-in & ESP attestation.");
       }
 
       const optInSourceInput = (document.getElementById("claimOptInSource")?.value || "").trim();
-      const baseSummary = (document.getElementById("claimSummary")?.value || document.getElementById("claimNotes")?.value || "").trim();
+      const baseSummary = (document.getElementById("claimNotes")?.value || "").trim();
       const slaNote = `SLA: ${planLimit.tatHours}h HITL TAT (cap ${planLimit.maxInvoices}/batch)`;
       const claimSummary = baseSummary ? `${baseSummary} | ${slaNote}` : slaNote;
 
@@ -430,7 +605,7 @@ document.addEventListener("DOMContentLoaded", () => {
         batchCap: planLimit.maxInvoices,
         claimRef: (document.getElementById("claimRef")?.value || "").trim(),
         clientName: (document.getElementById("clientName")?.value || "").trim(),
-        clientEmail: (document.getElementById("clientEmail")?.value || "").trim(),
+        clientEmail: (window.vcaActiveSession?.email || document.getElementById("clientEmail")?.value || "").trim(),
         supplierName,
         supplierEmail,
         claimSummary,
@@ -453,174 +628,3 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
-
-const VCA_SESSION_KEY = "vca_client_session_v1";
-const VCA_PLAN_CAPS = Object.freeze({
-  sprint_299: 250,
-  standard: 500,
-  monthly_850: 500,
-  managed_8500: 500,
-  annual_8500: 500
-});
-
-function getApiUrl_() {
-  return (window.API_URL || window.VCA_API_URL || "").trim();
-}
-
-function readClientSession_() {
-  try {
-    const raw = sessionStorage.getItem(VCA_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.email || parsed.status !== "active") return null;
-    return parsed;
-  } catch (_) {
-    return null;
-  }
-}
-
-function writeClientSession_(session) {
-  sessionStorage.setItem(VCA_SESSION_KEY, JSON.stringify(session));
-}
-
-function clearClientSession_() {
-  sessionStorage.removeItem(VCA_SESSION_KEY);
-}
-
-function applyClientSessionUi_(session) {
-  const capBadge = document.getElementById("invoiceCapBadge");
-  const tierSelect = document.getElementById("tierSelect");
-  const statusEl = document.getElementById("clientAuthStatus");
-  const lockBtn = document.getElementById("lockSessionBtn");
-
-  if (!session) {
-    if (capBadge) capBadge.textContent = "Batch cap: 500/batch · 6h TAT";
-    if (statusEl) statusEl.textContent = "Portal locked — enter email & access key.";
-    if (lockBtn) lockBtn.hidden = true;
-    return;
-  }
-
-  const effectiveCap =
-    Number(session.batchCap) || VCA_PLAN_CAPS[session.plan] || 500;
-  const tatHours = Number(session.tatHours) || 6;
-
-  window.vcaActiveSession = {
-    email: session.email,
-    plan: session.plan,
-    status: session.status,
-    batchCap: effectiveCap,
-    tatHours: tatHours,
-    verifiedAt: session.verifiedAt
-  };
-
-  if (tierSelect && session.plan) {
-    const hasOption = Array.from(tierSelect.options).some(
-      opt => opt.value === session.plan
-    );
-    if (hasOption) tierSelect.value = session.plan;
-  }
-
-  if (typeof window.syncTierUi === "function") {
-    window.syncTierUi();
-  }
-
-  if (capBadge) {
-    capBadge.textContent = `Batch cap: ${effectiveCap}/batch · ${tatHours}h TAT`;
-  }
-  if (statusEl) {
-    statusEl.textContent = `Unlocked: ${session.email} (${session.plan} · ${effectiveCap}/batch)`;
-  }
-  if (lockBtn) lockBtn.hidden = false;
-}
-
-async function verifyClientAccessKey_(email, accessKey) {
-  const apiUrl = getApiUrl_();
-  if (!apiUrl) {
-    throw new Error("Missing API_URL configuration.");
-  }
-
-  const res = await fetch(apiUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      action: "verify_client_key",
-      email: String(email || "").trim().toLowerCase(),
-      accessKey: String(accessKey || "").trim().toUpperCase()
-    })
-  });
-
-  const data = await res.json();
-  if (!res.ok || !data || !data.ok) {
-    throw new Error((data && data.error) || "Invalid email or access key.");
-  }
-
-  const plan = String(data.plan || "standard").trim();
-  const batchCap = Number(data.batchCap) || VCA_PLAN_CAPS[plan] || 500;
-
-  return {
-    email: String(data.email || email).trim().toLowerCase(),
-    plan,
-    status: String(data.status || "active").trim().toLowerCase(),
-    batchCap,
-    tatHours: Number(data.tatHours) || 6,
-    verifiedAt: new Date().toISOString()
-  };
-}
-
-function initClientPortalAuth_() {
-  const form = document.getElementById("clientLoginForm");
-  const lockBtn = document.getElementById("lockSessionBtn");
-  const statusEl = document.getElementById("clientAuthStatus");
-
-  applyClientSessionUi_(readClientSession_());
-
-  if (lockBtn) {
-    lockBtn.addEventListener("click", () => {
-      clearClientSession_();
-      window.vcaActiveSession = null;
-      applyClientSessionUi_(null);
-    });
-  }
-
-  if (!form) return;
-
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    const emailInput =
-      form.querySelector('input[name="email"], #clientEmail, #loginEmail');
-    const keyInput =
-      form.querySelector('input[name="accessKey"], #clientAccessKey, #accessKey');
-    const submitBtn = form.querySelector('button[type="submit"]');
-
-    const email = emailInput ? emailInput.value.trim() : "";
-    const accessKey = keyInput ? keyInput.value.trim() : "";
-
-    if (!email || !accessKey) {
-      if (statusEl) statusEl.textContent = "Enter both email and access key.";
-      return;
-    }
-
-    if (submitBtn) submitBtn.disabled = true;
-    if (statusEl) statusEl.textContent = "Verifying access key...";
-
-    try {
-      const session = await verifyClientAccessKey_(email, accessKey);
-      writeClientSession_(session);
-      applyClientSessionUi_(session);
-      if (keyInput) keyInput.value = "";
-    } catch (err) {
-      clearClientSession_();
-      window.vcaActiveSession = null;
-      applyClientSessionUi_(null);
-      if (statusEl) {
-        statusEl.textContent = err && err.message ? err.message : "Verification failed.";
-      }
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
-  });
-}
-
-document.addEventListener("DOMContentLoaded", initClientPortalAuth_);
-
