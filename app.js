@@ -2,7 +2,7 @@
 
 // app.js — Full VendorCredit AI frontend controller
 const VCA_CONFIG = Object.freeze({
-  API_URL: "https://script.google.com/macros/s/AKfycbzU_E8Zr7fef11BM_ekXz8U1ZHmzlgtrKKEtu9br7q6yXy6T8LARAHXXeAj0Gt9vIwzEA/exec",
+  API_URL: "https://script.google.com/macros/s/AKfycbxXDgilpCIusGEhHIXfOpI9ttE2ter7vj5JNm7WZipjYtfoe07Lqh9nvqEajftM41cJhA/exec",
   PDF_SCANNER_URL: "https://vca-pdf-proxy.eushanemckenzie17.workers.dev", // Cloudflare Worker proxy (no trailing slash)
   NOTION_TERMS_URL: "https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543",
   DOMAIN: "vendorcreditai.online",
