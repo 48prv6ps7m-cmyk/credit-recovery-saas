@@ -1,17 +1,18 @@
-# fly.toml app configuration file generated for credit-recovery-saas on 2026-12-30T22:52:36Z
+# fly.toml app configuration file generated for credit-recovery-saas on 2026-12-31T00:22:45Z
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
 app = 'credit-recovery-saas'
 primary_region = 'iad'
+console_command = 'app = "credit-recovery-saas" primary_region = "iad"  [build]   dockerfile = "vca_pdf_scanner/Dockerfile"  [http_service]   internal_port = 8000   force_https = true   auto_stop_machines = "stop"   auto_start_machines = true   min_machines_running = 0  [[vm]]   cpu_kind = "shared"   cpus = 1   memory = "256mb"'
 
 [build]
 
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = 'stop'
+  auto_stop_machines = true
   auto_start_machines = true
   min_machines_running = 0
   processes = ['app']
