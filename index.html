@@ -3,128 +3,167 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VendorCredit AI — Claims &amp; Onboarding Portal</title>
+  <title>VendorCredit AI — Vendor Credit Recovery &amp; Claims Portal</title>
   <style>
-    :root { --bg:#0b1020; --card:#121a33; --text:#eef2ff; --muted:#9fb0d8; --accent:#4f8cff; --ok:#22c55e; --warn:#f59e0b; --border:#243158; }
-    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
-    .wrap { max-width:920px; margin:0 auto; padding:28px 18px 64px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:18px; }
-    h1,h2,h3 { margin:0 0 10px; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
-    label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
-    input,select,textarea { width:100%; box-sizing:border-box; background:#0b1020; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px; font-size:14px; }
-    button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:11px 16px; font-weight:600; cursor:pointer; }
-    button.secondary { background:#1e2b52; border:1px solid var(--border); }
-    .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
-    pre { background:#070b16; border:1px solid var(--border); border-radius:8px; padding:12px; overflow:auto; font-size:12px; white-space:pre-wrap; }
-    .disclosure { background:#0e152b; border:1px solid var(--warn); border-radius:10px; padding:12px; margin-top:12px; font-size:13px; }
-    .muted { color:var(--muted); font-size:13px; }
-    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#1b2a52; color:#cfe0ff; }
+    :root {
+      --bg:#0b1020; --card:#121a33; --card-2:#0e152b; --text:#eef2ff;
+      --muted:#9fb0d8; --accent:#4f8cff; --accent-2:#22c55e; --warn:#f59e0b; --border:#243158;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+    a { color:#9ec2ff; text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .wrap { max-width:1040px; margin:0 auto; padding:24px 18px 72px; }
+    .nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; background:var(--card); border:1px solid var(--border); border-radius:12px; margin-bottom:20px; }
+    .brand { font-weight:700; font-size:16px; letter-spacing:0.2px; }
+    .nav-links { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .btn { display:inline-block; background:var(--accent); color:#fff; padding:10px 16px; border-radius:8px; font-weight:600; font-size:14px; border:0; cursor:pointer; }
+    .btn:hover { text-decoration:none; opacity:0.95; }
+    .btn.secondary { background:#1b284e; border:1px solid var(--border); color:var(--text); }
+    .btn.ghost { background:transparent; border:1px solid var(--border); color:var(--muted); }
+    .hero { background:linear-gradient(180deg,#152042 0%,var(--card) 100%); border:1px solid var(--border); border-radius:14px; padding:32px 24px; margin-bottom:20px; }
+    .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; background:#1b2a52; color:#cfe0ff; margin-bottom:12px; }
+    h1 { margin:0 0 10px; font-size:clamp(26px,4vw,38px); line-height:1.18; }
+    h2 { margin:0 0 10px; font-size:20px; }
+    h3 { margin:0 0 6px; font-size:17px; }
+    .muted { color:var(--muted); font-size:14px; }
+    .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:16px; margin-bottom:20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; }
+    .price { font-size:28px; font-weight:700; margin:6px 0; }
+    .price span { font-size:13px; font-weight:400; color:var(--muted); }
+    ul { margin:10px 0 16px; padding-left:18px; color:var(--muted); font-size:14px; }
+    li { margin-bottom:6px; }
+    pre { background:#070b16; border:1px solid var(--border); border-radius:8px; padding:14px; overflow:auto; font-size:12px; white-space:pre-wrap; margin:10px 0 0; }
+    .notice { background:var(--card-2); border:1px solid var(--warn); border-radius:10px; padding:14px 16px; font-size:13px; color:#fde68a; margin-top:16px; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px; }
+    .status { font-size:12px; color:var(--muted); }
   </style>
 </head>
 <body>
   <main class="wrap">
-    <header class="card">
-      <span class="badge">vendorcreditai.online</span>
-      <h1>VendorCredit AI — Claims Intake &amp; Scanner</h1>
-      <p class="muted">
-        Standard tier generates a ready-to-send claims package for your client's inbox.
-        $8,500/yr Managed tier enables opt-in-gated supplier outreach on a dedicated subdomain.
-      </p>
-    </header>
+    <nav class="nav" aria-label="Primary Navigation">
+      <div class="brand">VendorCredit AI <span class="badge" style="margin:0 0 0 6px;">vendorcreditai.online</span></div>
+      <div class="nav-links">
+        <a class="btn secondary" href="./portal.html">Client Portal</a>
+        <a class="btn ghost" href="./admin.html">Admin Console</a>
+        <a class="btn ghost" href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms &amp; NDA</a>
+      </div>
+    </nav>
 
-    <section class="card">
-      <h2>1. Scan Invoice PDF or CSV (Python Scanner + Local CSV)</h2>
-      <div class="grid">
-        <div>
-          <label for="pdfInput">Invoice / Claim PDF</label>
-          <input id="pdfInput" type="file" accept="application/pdf" />
-        </div>
-        <div>
-          <label for="csvInput">Supplier / Invoice CSV (Optional)</label>
-          <input id="csvInput" type="file" accept=".csv,text/csv" />
-        </div>
-      </div>
+    <section class="hero">
+      <span class="badge">Accounts Payable Credit Recovery</span>
+      <h1>Recover Overpayments, Duplicate Invoices &amp; Unapplied Credits</h1>
+      <p class="muted" style="max-width:720px;margin:0;">
+        Scan PDFs and CSV ledgers, package verified supplier claims, and manage opt-in recovery workflows.
+        Choose client-sent claim packages or the annual managed tier with documented supplier consent.
+      </p>
       <div class="row">
-        <button id="scanBtn" type="button">Scan Files</button>
-        <button id="loadSampleBtn" type="button" class="secondary">Fill Sample Claim Data</button>
+        <a class="btn" href="./portal.html">Open Claims &amp; Onboarding Portal</a>
+        <a class="btn secondary" href="./admin.html">Open Admin Console</a>
+        <a class="btn ghost" href="#pricing">Compare Plans &amp; Checkout</a>
       </div>
-      <pre id="scanOutput">No files scanned yet.</pre>
     </section>
 
-    <form id="onboardingForm" class="card">
-      <h2>2. Claim &amp; Tier Onboarding</h2>
-      <div class="grid">
-        <div>
-          <label for="tierSelect">Pricing Tier</label>
-          <select id="tierSelect" name="tier">
-            <option value="standard">Standard (Client-Sent Package)</option>
-            <option value="managed_8500">$8,500/yr Managed (Opt-In Supplier Sends)</option>
-          </select>
+    <section id="pricing" class="grid-2">
+      <article class="card">
+        <span class="badge">Standard / Monthly</span>
+        <h3>Client-Sent Claims Package</h3>
+        <div class="price">$850 <span>USD / month + 10% success fee</span></div>
+        <p class="muted">Best for teams that want PDF/CSV discrepancy scanning and forwardable supplier drafts sent from their own inbox.</p>
+        <ul>
+          <li>Local CSV ledger parsing + transient PDF invoice scanning</li>
+          <li>Ready-to-send supplier claims package draft</li>
+          <li>90-day attribution &amp; cutoff rules per Terms</li>
+        </ul>
+        <div class="row">
+          <a class="btn" data-checkout-tier="monthly" href="#checkout-setup">Checkout — Monthly ($850/mo)</a>
+          <a class="btn secondary" href="./portal.html?tier=standard">Start in Portal</a>
         </div>
-        <div>
-          <label for="claimRef">Claim Reference</label>
-          <input id="claimRef" name="claimRef" required placeholder="CLM-2026-001" />
-        </div>
-        <div>
-          <label for="clientName">Client Company Name</label>
-          <input id="clientName" name="clientName" required placeholder="Apex Supply Co." />
-        </div>
-        <div>
-          <label for="clientEmail">Client Email</label>
-          <input id="clientEmail" name="clientEmail" type="email" required placeholder="ap@apexsupply.example" />
-        </div>
-        <div>
-          <label for="supplierName">Supplier Name</label>
-          <input id="supplierName" name="supplierName" required placeholder="Harbor Wholesale" />
-        </div>
-        <div>
-          <label for="supplierEmail">Supplier Email (Required for Managed Opt-In)</label>
-          <input id="supplierEmail" name="supplierEmail" type="email" placeholder="claims@harborwholesale.example" />
-        </div>
-      </div>
+      </article>
 
-      <div style="margin-top:12px;">
-        <label for="claimSummary">Claim Summary / Extracted Totals</label>
-        <textarea id="claimSummary" name="claimSummary" rows="3" placeholder="Invoice totals, disputes, or credit references..."></textarea>
-      </div>
+      <article class="card" style="border-color:var(--accent);">
+        <span class="badge">Annual / Managed</span>
+        <h3>Opt-In Supplier Recovery</h3>
+        <div class="price">$8,500 <span>USD / year + 7.5% success fee</span></div>
+        <p class="muted">Includes 2 months equivalent savings and opt-in-gated supplier outreach after verified client attestation.</p>
+        <ul>
+          <li>Everything in Standard + dedicated workflow tracking</li>
+          <li>Attested supplier opt-in &amp; limited LOA support</li>
+          <li>Credits &amp; refunds issued directly to client</li>
+        </ul>
+        <div class="row">
+          <a class="btn" data-checkout-tier="annual" href="#checkout-setup">Checkout — Annual ($8,500/yr)</a>
+          <a class="btn secondary" href="./portal.html?tier=managed_8500">Start Managed Intake</a>
+        </div>
+      </article>
+    </section>
 
-      <div id="managedOptInBox" class="disclosure" style="display:none; border-color:var(--accent);">
-        <label style="display:flex;gap:8px;align-items:flex-start;color:var(--text);margin:0;">
-          <input id="supplierOptInConfirmed" type="checkbox" style="width:auto;margin-top:3px;" />
-          <span>
-            <strong>$8,500 Managed Opt-In Attestation:</strong> I confirm the client authorized VendorCredit AI
-            to contact this supplier and documented supplier opt-in/consent exists (no cold scraping).
-          </span>
-        </label>
+    <section class="card" style="margin-bottom:20px;">
+      <div class="row" style="justify-content:space-between;margin-top:0;">
+        <div>
+          <h2 style="margin-bottom:4px;">Sample Claim Preview</h2>
+          <p class="muted" style="margin:0;">Example payload &amp; forwardable summary before you enter live client data in <code>portal.html</code>.</p>
+        </div>
+        <button id="copySampleBtn" type="button" class="btn secondary">Copy Sample JSON</button>
       </div>
+      <pre id="samplePreview">{
+  "claim_ref": "CLM-2026-104",
+  "tier": "standard",
+  "client_name": "BlueRidge Distribution",
+  "client_email": "ap@blueridge.example",
+  "supplier_name": "Pacific Pallet & Crate",
+  "supplier_email": "billing@pacificpallet.example",
+  "summary": "Duplicate freight charge on INV-8841 ($1,450.00) + damaged pallet credit ($620.00)",
+  "scan_summary": "CSV rows=2, CSV total=$2070, PDF amounts=[1450.00, 620.00]"
+}</pre>
+      <div id="copyStatus" class="status" style="margin-top:8px;"></div>
+    </section>
 
-      <div id="vca-final-sale-disclosure" class="disclosure">
-        <label style="display:flex;gap:8px;align-items:flex-start;color:var(--text);margin:0;">
-          <input id="finalSaleAck" type="checkbox" required style="width:auto;margin-top:3px;" />
-          <span>
-            <strong>Final-Sale, No-Refund &amp; Success-Fee Disclosure:</strong> All onboarding, package, and
-            annual plan fees are final sale once delivered. Standard tier claims are sent by the client;
-            $8,500/yr managed emails require verified opt-in. Governed by our
-            <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer" style="color:#9ec2ff;">
-              Terms of Service &amp; No-Refund Policy (Notion)
-            </a>.
-          </span>
-        </label>
+    <section id="checkout-setup" class="card">
+      <h2>Final-Sale Policy &amp; Payment Link Wiring</h2>
+      <p class="muted" style="margin:0;">
+        All onboarding, Monthly ($850/mo), and Annual ($8,500/yr) payments are <strong>final and non-refundable</strong> once delivered.
+        Success fees apply only to verified credits/refunds within the 90-day attribution window under our
+        <a href="https://fishy-newsprint-f06.notion.site/VendorCredit-AI-Terms-of-Service-Policies-Mutual-NDA-43f738a98db780e191adf3f70b295543" target="_blank" rel="noopener noreferrer">Terms of Service, Policies &amp; Mutual NDA</a>.
+      </p>
+      <div class="notice">
+        <strong>Payment Links Not Wired Yet:</strong> Replace <code>STRIPE_MONTHLY_URL</code> and <code>STRIPE_ANNUAL_URL</code> in the script below with your live checkout links before accepting card payments.
       </div>
-
-      <div class="row">
-        <button type="submit">Log Claim &amp; Build Package</button>
-      </div>
-      <pre id="submitOutput">Ready.</pre>
-    </form>
-
-    <section class="card">
-      <h2>3. Client-Forwardable Claims Email Draft (Standard Tier)</h2>
-      <pre id="draftOutput">Submit the form above to generate the copy-paste supplier package email.</pre>
     </section>
   </main>
 
-  <script src="./app.js"></script>
+  <script>
+    const VCA_PAYMENT_LINKS = Object.freeze({
+      monthly: "REPLACE_WITH_STRIPE_MONTHLY_URL",
+      annual: "REPLACE_WITH_STRIPE_ANNUAL_URL"
+    });
+
+    document.querySelectorAll("[data-checkout-tier]").forEach(el => {
+      const tier = el.getAttribute("data-checkout-tier");
+      const url = VCA_PAYMENT_LINKS[tier];
+      if (url && !url.startsWith("REPLACE_WITH_")) {
+        el.href = url;
+        el.target = "_blank";
+        el.rel = "noopener noreferrer";
+      } else {
+        el.addEventListener("click", e => {
+          e.preventDefault();
+          document.getElementById("copyStatus").textContent =
+            `Add your ${tier} checkout URL in VCA_PAYMENT_LINKS inside index.html first.`;
+        });
+      }
+    });
+
+    document.getElementById("copySampleBtn").addEventListener("click", async () => {
+      const text = document.getElementById("samplePreview").textContent;
+      const status = document.getElementById("copyStatus");
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = "Sample claim JSON copied to clipboard.";
+      } catch {
+        status.textContent = "Copy blocked by browser — select the JSON block manually.";
+      }
+    });
+  </script>
 </body>
 </html>
