@@ -98,14 +98,6 @@
     })}`;
   }
 
-  function inferPlanFromKey(key) {
-    const k = String(key || "").toLowerCase();
-    if (k.includes("enterprise")) return "enterprise";
-    if (k.includes("annual") || k.includes("8500")) return "annual_8500";
-    if (k.includes("sprint") || k.includes("299")) return "sprint_0";
-    return "monthly_850";
-  }
-
   function getActiveBatchLimit() {
     const sessionLimit = Number(state.session?.batchCap);
     if (Number.isFinite(sessionLimit) && sessionLimit > 0) return sessionLimit;
@@ -126,6 +118,56 @@
     return true;
   }
 
+  function parseCsvLine(line) {
+    const result = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === "," && !inQuotes) {
+        result.push(current.trim());
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  }
+
+  function findHeaderIndex(headers, candidates) {
+    const lower = headers.map((h) => String(h || "").toLowerCase().trim());
+    for (const c of candidates) {
+      const exact = lower.indexOf(c);
+      if (exact !== -1) return exact;
+    }
+    for (const c of candidates) {
+      const partial = lower.findIndex((h) => h.includes(c));
+      if (partial !== -1) return partial;
+    }
+    return -1;
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(VCA_CONFIG.API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok !== true) {
+      throw new Error((data && data.error) || `Request failed (${res.status})`);
+    }
+    return data;
+  }
+
   /* ---------------- Tabs & Auth ---------------- */
 
   function switchTab(tabName) {
@@ -136,8 +178,7 @@
       panel.hidden = panel.dataset.panel !== tabName;
     });
     if (tabName === "admin" && state.adminPasscode) {
-      showAdminUnlocked();
-      refreshClaimsQueue();
+      verifyAndUnlockAdmin(state.adminPasscode);
     }
   }
 
@@ -180,32 +221,31 @@
     const accessKey = (byId("clientAccessKey")?.value || "").trim();
     if (!email || !accessKey) return;
 
-    let plan = inferPlanFromKey(accessKey);
-    let batchCap = (PLAN_META[plan] || PLAN_META.monthly_850).batchLimit;
-
-    if (VCA_CONFIG.API_URL) {
-      try {
-        const url = new URL(VCA_CONFIG.API_URL);
-        url.searchParams.set("action", "verify_client");
-        url.searchParams.set("email", email);
-        url.searchParams.set("access_key", accessKey);
-        const res = await fetch(url.toString());
-        const data = await res.json().catch(() => null);
-        if (data && data.ok === false) {
-          setStatus("clientLoginStatus", data.error || "Invalid access key.", "error");
-          return;
-        }
-        if (data && data.plan) plan = data.plan;
-        if (data && Number(data.batch_cap) > 0) batchCap = Number(data.batch_cap);
-      } catch {
-        // Allow local session fallback if Apps Script is unreachable during testing
-      }
+    if (!VCA_CONFIG.API_URL) {
+      setStatus("clientLoginStatus", "API_URL is not configured.", "error");
+      return;
     }
 
-    state.session = { email, accessKey, plan, batchCap };
-    saveJson(VCA_CONFIG.STORAGE_KEYS.SESSION, state.session);
-    setStatus("clientLoginStatus", "", "ok");
-    syncPortalAuthUI();
+    try {
+      const data = await apiPost({
+        action: "verify_client_key",
+        email,
+        access_key: accessKey,
+      });
+      state.session = {
+        email: data.email || email,
+        accessKey,
+        plan: data.plan || "monthly_850",
+        batchCap: Number(data.batch_cap) || 500,
+      };
+      saveJson(VCA_CONFIG.STORAGE_KEYS.SESSION, state.session);
+      setStatus("clientLoginStatus", "", "ok");
+      syncPortalAuthUI();
+    } catch (err) {
+      state.session = null;
+      localStorage.removeItem(VCA_CONFIG.STORAGE_KEYS.SESSION);
+      setStatus("clientLoginStatus", err.message || "Invalid email or access key.", "error");
+    }
   }
 
   function handleClientSignOut() {
@@ -235,15 +275,25 @@
     setStatus("adminStatus", "Queue locked.", "ok");
   }
 
+  async function verifyAndUnlockAdmin(pass) {
+    try {
+      await apiPost({ action: "verify_admin", admin_passcode: pass });
+      state.adminPasscode = pass;
+      sessionStorage.setItem(VCA_CONFIG.STORAGE_KEYS.ADMIN_PASS, pass);
+      showAdminUnlocked();
+      setStatus("adminStatus", "Operations queue unlocked.", "ok");
+      await refreshClaimsQueue();
+    } catch (err) {
+      handleAdminLock();
+      setStatus("adminStatus", err.message || "Unauthorized.", "error");
+    }
+  }
+
   async function handleAdminLogin(e) {
     e.preventDefault();
     const pass = (byId("adminPasscode")?.value || "").trim();
     if (!pass) return;
-    state.adminPasscode = pass;
-    sessionStorage.setItem(VCA_CONFIG.STORAGE_KEYS.ADMIN_PASS, pass);
-    showAdminUnlocked();
-    setStatus("adminStatus", "Operations queue unlocked.", "ok");
-    await refreshClaimsQueue();
+    await verifyAndUnlockAdmin(pass);
   }
 
   /* ---------------- Summary & Chart ---------------- */
@@ -457,23 +507,22 @@
   function renderFindings() {
     const body = byId("findingsBody");
     if (!body) return;
-    const rows =
-      state.activeFilter === "all"
-        ? state.findings
-        : state.findings.filter((f) => f.category === state.activeFilter);
+    const rows = state.findings
+      .map((f, realIdx) => ({ f, realIdx }))
+      .filter(({ f }) => state.activeFilter === "all" || f.category === state.activeFilter);
     if (!rows.length) {
       body.innerHTML = '<tr><td colspan="5" class="muted">No findings for this filter yet.</td></tr>';
       return;
     }
     body.innerHTML = rows
       .map(
-        (f, i) => `
+        ({ f, realIdx }) => `
         <tr>
           <td>${escapeHtml(f.vendor)}</td>
           <td>${escapeHtml(f.ref)}</td>
           <td>${escapeHtml(f.category)}</td>
           <td>${escapeHtml(formatMoney(f.amount, f.currency || "USD"))}</td>
-          <td><button type="button" class="btn ghost sm" data-use-finding="${i}">Use</button></td>
+          <td><button type="button" class="btn ghost sm" data-use-finding="${realIdx}">Use</button></td>
         </tr>`
       )
       .join("");
@@ -491,29 +540,63 @@
     let totalRows = 0;
     for (const file of files) {
       const text = await file.text();
-      const lines = text.split(/\r?\n/).filter(Boolean);
+      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (lines.length < 2) continue;
+      const headers = parseCsvLine(lines[0]);
       const dataLines = lines.slice(1);
       totalRows += dataLines.length;
-      parsedFiles.push({ file, dataLines });
+      parsedFiles.push({ file, headers, dataLines });
     }
 
     if (!checkBatchCap(totalRows, "CSV invoice rows", "csvUploadStatus")) return;
 
+    const seenKeys = new Set();
     let added = 0;
-    for (const { file, dataLines } of parsedFiles) {
+    for (const { file, headers, dataLines } of parsedFiles) {
+      const vendorIdx = findHeaderIndex(headers, ["vendor", "supplier", "merchant", "name"]);
+      const refIdx = findHeaderIndex(headers, ["invoice", "inv", "ref", "document", "po"]);
+      const amountIdx = findHeaderIndex(headers, ["amount", "total", "credit", "balance", "price"]);
+      const typeIdx = findHeaderIndex(headers, ["type", "category", "issue", "status", "description", "notes"]);
+      const currIdx = findHeaderIndex(headers, ["currency", "curr"]);
+
+      if (amountIdx === -1) {
+        setStatus("csvUploadStatus", `Could not find an Amount column in ${file.name}.`, "error");
+        continue;
+      }
+
       for (const line of dataLines) {
-        const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
-        if (cols.length < 3) continue;
-        const amt = parseMoneyToken(cols[cols.length - 1]);
-        if (amt !== null && amt > 0) {
+        const cols = parseCsvLine(line);
+        const rawAmt = parseMoneyToken(cols[amountIdx]);
+        if (rawAmt === null || rawAmt === 0) continue;
+
+        const vendor = vendorIdx !== -1 ? cols[vendorIdx] || file.name : file.name;
+        const ref = refIdx !== -1 ? cols[refIdx] || "CSV-ROW" : "CSV-ROW";
+        const typeText = typeIdx !== -1 ? String(cols[typeIdx] || "").toLowerCase() : "";
+        const currency = currIdx !== -1 ? (cols[currIdx] || "USD").toUpperCase() : "USD";
+        const absAmt = roundCents(Math.abs(rawAmt));
+        const dupKey = `${vendor.toLowerCase().trim()}|${ref.toLowerCase().trim()}|${absAmt.toFixed(2)}`;
+
+        let category = null;
+        if (seenKeys.has(dupKey)) {
+          category = "Duplicate Payment";
+        } else {
+          seenKeys.add(dupKey);
+          if (rawAmt < 0 || /\bcredit(\s+memo)?\b|\bcm\b/.test(typeText)) {
+            category = "Unapplied Credit";
+          } else if (/\bovercharge\b/.test(typeText)) {
+            category = "Unit Price Overcharge";
+          }
+        }
+
+        if (category) {
           state.findings.push({
-            vendor: cols[0] || file.name,
-            ref: cols[1] || "CSV-ROW",
+            vendor,
+            ref,
             proofRef: "",
             email: "",
-            category: "Unit Price Overcharge",
-            amount: roundCents(amt),
-            currency: "USD",
+            category,
+            amount: absAmt,
+            currency,
           });
           added += 1;
         }
@@ -523,7 +606,7 @@
     renderFindings();
     setStatus(
       "csvUploadStatus",
-      `Parsed ${added} CSV finding(s) (batch limit: ${getActiveBatchLimit()}).`,
+      `Scanned ${totalRows} row(s), flagged ${added} discrepancy finding(s) (batch limit: ${getActiveBatchLimit()}).`,
       "ok"
     );
   }
@@ -624,6 +707,7 @@
     if (byId("claimRef") && source.ref) byId("claimRef").value = source.ref;
     if (byId("claimProofRef") && source.proofRef) byId("claimProofRef").value = source.proofRef;
     if (byId("claimAmount")) byId("claimAmount").value = Number(source.amount || 0).toFixed(2);
+    if (byId("claimType") && source.category) byId("claimType").value = source.category;
 
     setStatus(
       "claimStatus",
@@ -640,8 +724,6 @@
       action: "submit_claim",
       client_email: state.session?.email || "",
       access_key: state.session?.accessKey || "",
-      plan: state.session?.plan || "sprint_0",
-      batch_cap: getActiveBatchLimit(),
       reply_to: (byId("claimAlias")?.value || "").trim(),
       vendor: (byId("claimVendor")?.value || "").trim(),
       vendor_email: (byId("claimVendorEmail")?.value || "").trim(),
@@ -651,32 +733,22 @@
       issue_type: byId("claimType")?.value || "Duplicate Payment",
       currency: (byId("claimCurrency")?.value || "USD").trim().toUpperCase() || "USD",
       amount: Number(byId("claimAmount")?.value || 0).toFixed(2),
+      opt_in_confirmed: Boolean(byId("claimOptInConfirmed")?.checked),
       opt_in_source: (byId("claimOptInSource")?.value || "").trim(),
       notes: (byId("claimNotes")?.value || "").trim(),
     };
 
     if (!checkBatchCap(1, "Claim submission", "claimStatus")) return;
-
     if (!VCA_CONFIG.API_URL) {
-      setStatus("claimStatus", "Configure API_URL in app.js before submitting claims to Sheets.", "error");
+      setStatus("claimStatus", "Configure API_URL in app.js before submitting claims.", "error");
       return;
     }
 
     try {
-      const res = await fetch(VCA_CONFIG.API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({ ok: res.ok }));
-      if (!res.ok || data?.ok === false) {
-        setStatus("claimStatus", data?.error || "Claim submission failed.", "error");
-        return;
-      }
-      setStatus("claimStatus", `Claim queued (${data?.claim_id || payload.reference}).`, "ok");
-      await refreshClaimsQueue();
+      const data = await apiPost(payload);
+      setStatus("claimStatus", `Claim queued (${data.claim_id || payload.reference}).`, "ok");
     } catch (err) {
-      setStatus("claimStatus", `Submit error: ${err?.message || "Network error"}`, "error");
+      setStatus("claimStatus", `Submit error: ${err.message || "Network error"}`, "error");
     }
   }
 
@@ -688,12 +760,11 @@
       return;
     }
     try {
-      const url = new URL(VCA_CONFIG.API_URL);
-      url.searchParams.set("action", "list_claims");
-      url.searchParams.set("admin_passcode", state.adminPasscode);
-      const res = await fetch(url.toString());
-      const data = await res.json();
-      const claims = (Array.isArray(data?.claims) ? data.claims : [])
+      const data = await apiPost({
+        action: "list_claims",
+        admin_passcode: state.adminPasscode,
+      });
+      const claims = (Array.isArray(data.claims) ? data.claims : [])
         .map((c) => ({
           claim_id: c.claim_id || c.Claim_ID || c.id || "",
           client_email: c.client_email || c.email || "",
@@ -728,33 +799,24 @@
           </tr>`
         )
         .join("");
-    } catch {
-      body.innerHTML = '<tr><td colspan="6" class="muted">Unable to load claims queue.</td></tr>';
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="6" class="muted">${escapeHtml(err.message || "Unable to load claims queue.")}</td></tr>`;
     }
   }
 
   async function handleClaimDecision(claimId, decision) {
     if (!VCA_CONFIG.API_URL || !claimId) return;
     try {
-      const res = await fetch(VCA_CONFIG.API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "update_claim_status",
-          admin_passcode: state.adminPasscode,
-          claim_id: claimId,
-          status: decision,
-        }),
+      const data = await apiPost({
+        action: "update_claim_status",
+        admin_passcode: state.adminPasscode,
+        claim_id: claimId,
+        status: decision,
       });
-      const data = await res.json().catch(() => ({ ok: res.ok }));
-      if (res.ok && data?.ok !== false) {
-        setStatus("adminStatus", `Claim ${claimId} marked ${decision}.`, "ok");
-        await refreshClaimsQueue();
-      } else {
-        setStatus("adminStatus", data?.error || "Failed to update claim status.", "error");
-      }
-    } catch {
-      setStatus("adminStatus", "Failed to update claim status.", "error");
+      setStatus("adminStatus", `Claim ${claimId} marked ${data.status || decision}.`, "ok");
+      await refreshClaimsQueue();
+    } catch (err) {
+      setStatus("adminStatus", err.message || "Failed to update claim status.", "error");
     }
   }
 
@@ -773,39 +835,37 @@
         .slice(2, 6)
         .toUpperCase()}`;
 
-    if (VCA_CONFIG.API_URL) {
-      try {
-        await fetch(VCA_CONFIG.API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            action: "provision_client",
-            admin_passcode: state.adminPasscode,
-            email,
-            plan,
-            status,
-            access_key: generatedKey,
-            rotate_key: rotateKey,
-          }),
-        });
-      } catch {
-        // Still surface invite text below
-      }
+    if (!VCA_CONFIG.API_URL) {
+      setStatus("provisionStatus", "API_URL is not configured.", "error");
+      return;
     }
 
-    const invite = [
-      "VendorCredit AI Portal Invite",
-      `Portal: ${VCA_CONFIG.PORTAL_URL}`,
-      `Email: ${email}`,
-      `Plan: ${plan} (${status})`,
-      `Access Key: ${generatedKey}`,
-    ].join("\n");
+    try {
+      await apiPost({
+        action: "provision_client",
+        admin_passcode: state.adminPasscode,
+        email,
+        plan,
+        status,
+        access_key: generatedKey,
+        rotate_key: rotateKey,
+      });
+      const invite = [
+        "VendorCredit AI Portal Invite",
+        `Portal: ${VCA_CONFIG.PORTAL_URL}`,
+        `Email: ${email}`,
+        `Plan: ${plan} (${status})`,
+        `Access Key: ${generatedKey}`,
+      ].join("\n");
 
-    const box = byId("provisionOutputBox");
-    const txt = byId("provisionInviteText");
-    if (box) box.hidden = false;
-    if (txt) txt.value = invite;
-    setStatus("provisionStatus", `Provisioned ${email}.`, "ok");
+      const box = byId("provisionOutputBox");
+      const txt = byId("provisionInviteText");
+      if (box) box.hidden = false;
+      if (txt) txt.value = invite;
+      setStatus("provisionStatus", `Provisioned ${email}.`, "ok");
+    } catch (err) {
+      setStatus("provisionStatus", err.message || "Provisioning failed.", "error");
+    }
   }
 
   /* ---------------- Event Binding ---------------- */
