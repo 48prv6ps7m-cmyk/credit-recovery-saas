@@ -1,4 +1,5 @@
-/* VendorCredit AI — Portal & Scanner Client (app.js) */
+
+    /* VendorCredit AI — Portal & Scanner Client (app.js) */
 (function () {
   "use strict";
 
