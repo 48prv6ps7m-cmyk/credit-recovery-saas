@@ -5,7 +5,7 @@
   const VCA_CONFIG = Object.freeze({
     API_URL:
       window.VCA_API_URL ||
-      "https://script.google.com/macros/s/AKfycbwVr53PHsnFqpmntv2ykPdIlvveLfnkpk2ah0sfXphEciTaB2Fj9EARsLZqpgF6VRSIKg/exec",
+      "https://script.google.com/macros/s/AKfycbzA5EIWsky2-6ebFEs3JuHPnWAYlSRbWXrNeDWSbdqchxwr9WXlSk3Yv_FFc59BW5on/exec",
     PDF_SCANNER_URL:
       window.VCA_PDF_SCANNER_URL ||
       "https://vca-pdf-proxy.eushanemckenzie17.workers.dev/scan-pdf",
@@ -31,7 +31,9 @@
     suppliers: loadJson(VCA_CONFIG.STORAGE_KEYS.SUPPLIERS, []),
     claims: loadJson(VCA_CONFIG.STORAGE_KEYS.CLAIMS_CACHE, []),
     adminPasscode: sessionStorage.getItem(VCA_CONFIG.STORAGE_KEYS.ADMIN_PASS) || "",
+    activeTab: "client",
     findings: [],
+    scannedCount: 0,
     activeFilter: "all",
     latestPdfScanResults: [],
   };
@@ -70,21 +72,19 @@
     const el = byId(id);
     if (!el) return;
     el.textContent = message || "";
-    el.className = "status-msg" + (type ? ` is-${type}` : "");
+    el.style.display = message ? "block" : "none";
+    if (type) {
+      el.setAttribute("data-type", type);
+    } else {
+      el.removeAttribute("data-type");
+    }
   }
 
   function formatMoney(amount, currency = "USD") {
     const num = Number(amount || 0);
-    if (!Number.isFinite(num)) return "$0.00";
-    try {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: String(currency || "USD").toUpperCase(),
-        maximumFractionDigits: 2,
-      }).format(num);
-    } catch {
-      return `$${num.toFixed(2)}`;
-    }
+    const code = String(currency || "USD").toUpperCase();
+    if (!Number.isFinite(num)) return `${code} 0.00`;
+    return `${code} ${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
   function getPlanInfo(planKey) {
@@ -120,57 +120,57 @@
   /* ---------------- Navigation & Auth UI ---------------- */
 
   function switchTab(tabName) {
+    const target = tabName === "admin" ? "admin" : "client";
+    state.activeTab = target;
+
     document.querySelectorAll(".tab[data-tab]").forEach((btn) => {
-      const active = btn.dataset.tab === tabName;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-selected", active ? "true" : "false");
+      btn.classList.toggle("active", btn.dataset.tab === target);
     });
-    document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.hidden = panel.id !== `tab-${tabName}`;
+    document.querySelectorAll("section[data-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== target;
     });
+
+    syncPortalAuthUI();
   }
 
   function syncPortalAuthUI() {
     const loggedIn = Boolean(state.session?.email && state.session?.accessKey);
-    const loginCard = byId("clientLoginCard");
-    const appShell = byId("portalAppShell");
-    if (loginCard) loginCard.hidden = loggedIn;
-    if (appShell) appShell.hidden = !loggedIn;
+    if (byId("clientLoginBox")) byId("clientLoginBox").hidden = loggedIn;
+    if (byId("clientWorkspace")) byId("clientWorkspace").hidden = !loggedIn;
 
     if (loggedIn) {
       const planInfo = getPlanInfo(state.session.plan);
-      if (byId("sessionEmail")) byId("sessionEmail").textContent = state.session.email;
-      if (byId("sessionPlan")) {
-        byId("sessionPlan").textContent = `${planInfo.label} (${state.session.status || "active"})`;
+      const batchLimit = getActiveBatchLimit();
+      if (byId("activeClientBadge")) {
+        byId("activeClientBadge").textContent = `${state.session.email} · ${planInfo.label}`;
       }
-      if (byId("batchLimitLabel")) {
-        byId("batchLimitLabel").textContent = String(getActiveBatchLimit());
+      if (byId("invoiceCapBadge")) {
+        byId("invoiceCapBadge").textContent = `Batch limit: ${batchLimit}`;
       }
-      if (byId("claimPlan")) byId("claimPlan").value = state.session.plan || "monthly_850";
-      if (byId("claimClientEmail")) byId("claimClientEmail").value = state.session.email;
-      if (byId("claimAuthName") && !byId("claimAuthName").value) {
-        byId("claimAuthName").value = state.session.email;
+      if (byId("sprintScopeNotice")) {
+        byId("sprintScopeNotice").hidden = !planInfo.isSprint;
       }
-      if (byId("claimAuthDate") && !byId("claimAuthDate").value) {
-        byId("claimAuthDate").value = new Date().toISOString().slice(0, 10);
+      if (byId("claimAlias") && !byId("claimAlias").value) {
+        byId("claimAlias").value = state.session.email;
       }
     }
 
     const adminUnlocked = Boolean(state.adminPasscode);
-    if (byId("adminLoginCard")) byId("adminLoginCard").hidden = adminUnlocked;
-    if (byId("adminQueueShell")) byId("adminQueueShell").hidden = !adminUnlocked;
+    if (byId("adminAuthBox")) byId("adminAuthBox").hidden = adminUnlocked;
+    if (byId("adminProvisionSection")) byId("adminProvisionSection").hidden = !adminUnlocked;
+    if (byId("adminQueueSection")) byId("adminQueueSection").hidden = !adminUnlocked;
   }
 
   async function handleClientLogin(e) {
     e.preventDefault();
-    const email = (byId("loginEmail")?.value || "").trim().toLowerCase();
-    const accessKey = (byId("loginKey")?.value || "").trim();
+    const email = (byId("clientEmail")?.value || "").trim().toLowerCase();
+    const accessKey = (byId("clientAccessKey")?.value || "").trim();
     if (!email || !accessKey) {
-      setStatus("loginStatus", "Enter both your email and access key.", "error");
+      setStatus("clientLoginStatus", "Enter both your email and access key.", "error");
       return;
     }
 
-    setStatus("loginStatus", "Verifying credentials...", "info");
+    setStatus("clientLoginStatus", "Verifying credentials...", "");
     try {
       const data = await callApi({
         action: "verify_client_key",
@@ -186,11 +186,11 @@
         batchCap: Number(data.batch_cap || 0) || undefined,
       };
       saveJson(VCA_CONFIG.STORAGE_KEYS.SESSION, state.session);
-      setStatus("loginStatus", "Signed in.", "ok");
+      setStatus("clientLoginStatus", "Signed in.", "ok");
       syncPortalAuthUI();
       updateSummaryCards();
     } catch (err) {
-      setStatus("loginStatus", err.message || "Sign-in failed.", "error");
+      setStatus("clientLoginStatus", err.message || "Sign-in failed.", "error");
     }
   }
 
@@ -203,32 +203,34 @@
   /* ---------------- Suppliers ---------------- */
 
   function renderSuppliers() {
-    const list = byId("supplierList");
+    const tbody = byId("suppliersBody");
     const select = byId("claimSupplierSelect");
-    if (list) {
+
+    if (tbody) {
       if (!state.suppliers.length) {
-        list.innerHTML = `<p class="muted">No saved suppliers yet.</p>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="muted">No saved suppliers yet.</td></tr>`;
       } else {
-        list.innerHTML = state.suppliers
+        tbody.innerHTML = state.suppliers
           .map(
             (s, idx) => `
-          <div class="supplier-row">
-            <div>
-              <strong>${escapeHtml(s.vendor || "Vendor")}</strong>
-              <div class="muted small">${escapeHtml(s.email || "")}${s.alias ? ` · Alias: ${escapeHtml(s.alias)}` : ""}</div>
-            </div>
-            <div class="row-actions">
-              <button type="button" class="btn btn-sm" data-edit-sup="${idx}">Edit</button>
-              <button type="button" class="btn btn-sm btn-danger" data-del-sup="${idx}">Delete</button>
-            </div>
-          </div>`
+          <tr>
+            <td><strong>${escapeHtml(s.vendor || "Vendor")}</strong></td>
+            <td>${escapeHtml(s.email || "")}</td>
+            <td>${escapeHtml(s.note || "")}</td>
+            <td>${escapeHtml(s.alias || "")}</td>
+            <td>${escapeHtml(s.optInState || "attested_opt_in")}</td>
+            <td class="actions-cell">
+              <button type="button" class="btn ghost sm" data-edit-sup="${idx}">Edit</button>
+              <button type="button" class="btn ghost sm" data-del-sup="${idx}">Delete</button>
+            </td>
+          </tr>`
           )
           .join("");
       }
     }
 
     if (select) {
-      const options = [`<option value="">-- Select saved supplier --</option>`];
+      const options = [`<option value="">-- Optional --</option>`];
       state.suppliers.forEach((s, idx) => {
         options.push(`<option value="${idx}">${escapeHtml(s.vendor || s.email || `Supplier ${idx + 1}`)}</option>`);
       });
@@ -308,48 +310,57 @@
   }
 
   function handleScanCsv() {
-    const file = byId("csvInput")?.files?.[0];
-    const out = byId("csvScanOutput");
-    if (!file) {
-      if (out) out.textContent = "Select a CSV file first.";
+    const files = byId("csvInput")?.files ? Array.from(byId("csvInput").files) : [];
+    const out = byId("scanOutput");
+    if (!files.length) {
+      setStatus("csvUploadStatus", "Select at least one CSV file first.", "error");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rows = parseCsvRows(String(reader.result || ""));
-      if (rows.length < 2) {
-        if (out) out.textContent = "CSV has no data rows.";
-        return;
-      }
-      const headers = rows[0].map((h) => String(h || "").trim().toLowerCase());
-      const idxVendor = headers.findIndex((h) => h.includes("vendor") || h.includes("supplier"));
-      const idxRef = headers.findIndex((h) => h.includes("invoice") || h.includes("ref"));
-      const idxAmt = headers.findIndex((h) => h.includes("overcharge") || h.includes("discrepancy") || h.includes("amount"));
-      const idxEmail = headers.findIndex((h) => h.includes("email"));
+    let added = 0;
+    let remaining = files.length;
 
-      const newFindings = [];
-      for (let i = 1; i < rows.length; i += 1) {
-        const r = rows[i];
-        const amt = Number(String(r[idxAmt] ?? "0").replace(/[^0-9.-]/g, "")) || 0;
-        if (amt <= 0) continue;
-        newFindings.push({
-          vendor: String(r[idxVendor] ?? "Vendor").trim(),
-          ref: String(r[idxRef] ?? `CSV-${i}`).trim(),
-          proofRef: "",
-          email: String(r[idxEmail] ?? "").trim(),
-          category: "Unit Price Overcharge",
-          amount: amt,
-          currency: "USD",
-        });
-      }
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rows = parseCsvRows(String(reader.result || ""));
+        if (rows.length > 1) {
+          state.scannedCount += rows.length - 1;
+          const headers = rows[0].map((h) => String(h || "").trim().toLowerCase());
+          const idxVendor = headers.findIndex((h) => h.includes("vendor") || h.includes("supplier"));
+          const idxRef = headers.findIndex((h) => h.includes("invoice") || h.includes("ref"));
+          const idxAmt = headers.findIndex((h) => h.includes("overcharge") || h.includes("discrepancy") || h.includes("amount"));
+          const idxEmail = headers.findIndex((h) => h.includes("email"));
 
-      state.findings = state.findings.concat(newFindings);
-      if (out) out.textContent = `Found ${newFindings.length} discrepancy row(s).`;
-      updateSummaryCards();
-      renderFindings();
-    };
-    reader.readAsText(file);
+          for (let i = 1; i < rows.length; i += 1) {
+            const r = rows[i];
+            const amt = Number(String(r[idxAmt] ?? "0").replace(/[^0-9.-]/g, "")) || 0;
+            if (amt <= 0) continue;
+            state.findings.push({
+              vendor: String(r[idxVendor] ?? "Vendor").trim(),
+              ref: String(r[idxRef] ?? `CSV-${i}`).trim(),
+              proofRef: "",
+              email: String(r[idxEmail] ?? "").trim(),
+              category: "Unit Price Overcharge",
+              amount: amt,
+              currency: "USD",
+            });
+            added += 1;
+          }
+        }
+        remaining -= 1;
+        if (remaining === 0) {
+          if (out) {
+            out.hidden = false;
+            out.textContent = `Scanned ${files.length} CSV file(s); added ${added} finding(s).`;
+          }
+          setStatus("csvUploadStatus", `Added ${added} finding(s) from CSV.`, "ok");
+          updateSummaryCards();
+          renderFindings();
+        }
+      };
+      reader.readAsText(file);
+    });
   }
 
   function extractInvoiceMetadata(item) {
@@ -431,6 +442,7 @@
 
     for (const item of results) {
       if (!item?.ok) continue;
+      state.scannedCount += 1;
       const meta = extractInvoiceMetadata(item);
       const amount = pickDiscrepancyAmount(item, { mode: "line_overcharge" }) ?? 0;
       state.findings.push({
@@ -450,13 +462,18 @@
   /* ---------------- Findings & Claim Submission ---------------- */
 
   function updateSummaryCards() {
-    const total = state.findings.reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+    const gross = state.findings.reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
     const planInfo = getPlanInfo(state.session?.plan);
-    const fee = planInfo.isSprint ? 0 : total * planInfo.feeRate;
+    const fee = planInfo.isSprint ? 0 : gross * planInfo.feeRate;
+    const net = Math.max(0, gross - fee);
 
-    if (byId("summaryFindingsCount")) byId("summaryFindingsCount").textContent = String(state.findings.length);
-    if (byId("summaryEstimatedTotal")) byId("summaryEstimatedTotal").textContent = formatMoney(total);
-    if (byId("summarySuccessFee")) byId("summarySuccessFee").textContent = formatMoney(fee);
+    if (byId("kpiScanned")) byId("kpiScanned").textContent = String(state.scannedCount);
+    if (byId("kpiFindings")) byId("kpiFindings").textContent = String(state.findings.length);
+    if (byId("kpiGross")) byId("kpiGross").textContent = formatMoney(gross);
+    if (byId("kpiFee")) {
+      byId("kpiFee").textContent = `${formatMoney(fee)} (${(planInfo.feeRate * 100).toFixed(1)}%)`;
+    }
+    if (byId("kpiNet")) byId("kpiNet").textContent = formatMoney(net);
   }
 
   function renderFindings() {
@@ -480,7 +497,7 @@
         <td>${escapeHtml(f.ref)}</td>
         <td>${escapeHtml(f.category)}</td>
         <td>${escapeHtml(formatMoney(f.amount, f.currency))}</td>
-        <td><button type="button" class="btn btn-sm" data-use-finding="${idx}">Use</button></td>
+        <td><button type="button" class="btn ghost sm" data-use-finding="${idx}">Use</button></td>
       </tr>`
       )
       .join("");
@@ -490,7 +507,7 @@
     if (finding) {
       if (byId("claimVendor")) byId("claimVendor").value = finding.vendor || "";
       if (byId("claimVendorEmail")) byId("claimVendorEmail").value = finding.email || "";
-      if (byId("claimInvoiceRef")) byId("claimInvoiceRef").value = finding.ref || "";
+      if (byId("claimRef")) byId("claimRef").value = finding.ref || "";
       if (byId("claimProofRef")) byId("claimProofRef").value = finding.proofRef || "";
       if (byId("claimAmount")) byId("claimAmount").value = String(finding.amount || "");
       if (byId("claimCurrency")) byId("claimCurrency").value = finding.currency || "USD";
@@ -507,9 +524,10 @@
       return;
     }
 
-    const optIn = Boolean(byId("claimOptIn")?.checked);
-    if (!optIn) {
-      setStatus("claimStatus", "Confirm the supplier opt-in attestation before submitting.", "error");
+    const optIn = Boolean(byId("claimOptInConfirmed")?.checked);
+    const ack = Boolean(byId("claimFinalSaleAck")?.checked);
+    if (!optIn || !ack) {
+      setStatus("claimStatus", "Confirm both supplier opt-in and terms acknowledgment.", "error");
       return;
     }
 
@@ -517,26 +535,31 @@
       action: "submit_claim",
       email: state.session.email,
       access_key: state.session.accessKey,
-      plan: byId("claimPlan")?.value || state.session.plan || "monthly_850",
+      plan: state.session.plan || "monthly_850",
       vendor: (byId("claimVendor")?.value || "").trim(),
       vendor_email: (byId("claimVendorEmail")?.value || "").trim(),
       vendor_contact_note: (byId("claimVendorContactNote")?.value || "").trim(),
       vendor_alias: (byId("claimAlias")?.value || "").trim(),
-      invoice_ref: (byId("claimInvoiceRef")?.value || "").trim(),
+      invoice_ref: (byId("claimRef")?.value || "").trim(),
       proof_ref: (byId("claimProofRef")?.value || "").trim(),
+      issue_type: byId("claimType")?.value || "Unit Price Overcharge",
       amount: Number(byId("claimAmount")?.value || 0),
       currency: (byId("claimCurrency")?.value || "USD").trim() || "USD",
+      opt_in_source: (byId("claimOptInSource")?.value || "").trim(),
       notes: (byId("claimNotes")?.value || "").trim(),
-      auth_name: (byId("claimAuthName")?.value || state.session.email).trim(),
-      auth_date: (byId("claimAuthDate")?.value || new Date().toISOString().slice(0, 10)).trim(),
       auth_doc_version: "v1.0",
       opt_in_confirmed: true,
     };
 
-    setStatus("claimStatus", "Submitting claim...", "info");
+    setStatus("claimStatus", "Submitting claim...", "");
     try {
       const data = await callApi(payload);
       setStatus("claimStatus", `Submitted claim ${data.claim_id || "OK"}.`, "ok");
+      const out = byId("submitOutput");
+      if (out) {
+        out.hidden = false;
+        out.textContent = JSON.stringify(data, null, 2);
+      }
       e.target.reset();
       syncPortalAuthUI();
     } catch (err) {
@@ -548,7 +571,7 @@
 
   async function handleAdminLogin(e) {
     e.preventDefault();
-    const pass = (byId("adminPasscodeInput")?.value || "").trim();
+    const pass = (byId("adminPasscode")?.value || "").trim();
     if (!pass) {
       setStatus("adminStatus", "Enter the admin passcode.", "error");
       return;
@@ -567,7 +590,7 @@
 
   async function refreshClaimsQueue() {
     if (!state.adminPasscode) return;
-    setStatus("adminStatus", "Loading claims queue...", "info");
+    setStatus("adminStatus", "Loading claims queue...", "");
     try {
       const data = await callApi({
         action: "list_claims",
@@ -583,7 +606,7 @@
   }
 
   function renderClaimsQueue() {
-    const tbody = byId("claimsQueueBody");
+    const tbody = byId("adminClaimsBody");
     if (!tbody) return;
     if (!state.claims.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="muted">No claims in queue.</td></tr>`;
@@ -598,9 +621,9 @@
         <td>${escapeHtml(c.vendor || "")}</td>
         <td>${escapeHtml(formatMoney(c.amount, c.currency))}</td>
         <td>${escapeHtml(c.status || "pending")}</td>
-        <td>
-          <button type="button" class="btn btn-sm" data-claim-id="${escapeHtml(c.claim_id)}" data-claim-decision="approved">Approve</button>
-          <button type="button" class="btn btn-sm btn-danger" data-claim-id="${escapeHtml(c.claim_id)}" data-claim-decision="rejected">Reject</button>
+        <td class="actions-cell">
+          <button type="button" class="btn sm" data-claim-id="${escapeHtml(c.claim_id)}" data-claim-decision="approved">Approve</button>
+          <button type="button" class="btn ghost sm" data-claim-id="${escapeHtml(c.claim_id)}" data-claim-decision="rejected">Reject</button>
         </td>
       </tr>`
       )
@@ -609,7 +632,7 @@
 
   async function handleClaimDecision(claimId, decision) {
     if (!state.adminPasscode || !claimId) return;
-    setStatus("adminStatus", `Updating ${claimId}...`, "info");
+    setStatus("adminStatus", `Updating ${claimId}...`, "");
     try {
       await callApi({
         action: "update_claim_status",
@@ -633,15 +656,15 @@
     const email = (byId("provEmail")?.value || "").trim().toLowerCase();
     const plan = byId("provPlan")?.value || "monthly_850";
     const status = byId("provStatus")?.value || "active";
-    const customKey = (byId("provCustomKey")?.value || "").trim();
-    const rotate = Boolean(byId("provRotate")?.checked);
+    const customKey = (byId("provKey")?.value || "").trim();
+    const rotate = Boolean(byId("provRotateKey")?.checked);
 
     if (!email) {
       setStatus("provisionStatus", "Client email is required.", "error");
       return;
     }
 
-    setStatus("provisionStatus", "Provisioning client...", "info");
+    setStatus("provisionStatus", "Provisioning client...", "");
     try {
       const data = await callApi({
         action: "provision_client",
@@ -763,9 +786,10 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
-    syncPortalAuthUI();
+    switchTab("client");
     updateSummaryCards();
     renderSuppliers();
     renderFindings();
+    renderClaimsQueue();
   });
 })();
