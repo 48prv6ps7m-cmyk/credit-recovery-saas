@@ -612,7 +612,7 @@
     );
   }
 
-  async function handleScanPdfs() {
+    async function handleScanPdfs() {
     const input = byId("pdfInput");
     const files = input?.files ? Array.from(input.files) : [];
     const out = byId("pdfScanOutput");
@@ -629,28 +629,30 @@
       return;
     }
 
+    if (!state.session?.email || !state.session?.accessKey) {
+      const msg = "Sign in with your client email and access key before scanning PDFs.";
+      if (out) out.textContent = msg;
+      setStatus("claimStatus", msg, "error");
+      return;
+    }
+
     if (out) out.textContent = "Scanning PDFs...";
     const results = [];
 
     for (const file of files) {
       const formData = new FormData();
       formData.append("file", file, file.name);
-      const headers = {};
-      if (VCA_CONFIG.PDF_ACCESS_KEY) headers["X-Access-Key"] = VCA_CONFIG.PDF_ACCESS_KEY;
+      const headers = {
+        "X-Client-Email": state.session.email.trim(),
+        "X-Client-Key": state.session.accessKey.trim(),
+      };
 
       try {
-        let res = await fetch(VCA_CONFIG.PDF_SCANNER_URL, {
+        const res = await fetch(VCA_CONFIG.PDF_SCANNER_URL, {
           method: "POST",
           headers,
           body: formData,
         });
-        if (res.status >= 502 && VCA_CONFIG.FLY_SCANNER_URL) {
-          res = await fetch(VCA_CONFIG.FLY_SCANNER_URL, {
-            method: "POST",
-            headers,
-            body: formData,
-          });
-        }
         const data = await res.json().catch(() => ({ ok: false, error: "Invalid JSON" }));
         const item = Array.isArray(data) ? data[0] : data;
         results.push(item || { ok: false, filename: file.name });
