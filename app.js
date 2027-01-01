@@ -5,7 +5,7 @@
   const VCA_CONFIG = Object.freeze({
     API_URL:
       window.VCA_API_URL ||
-      "https://script.google.com/macros/s/AKfycbwVr53PHsnFqpmntv2ykPdIlvveLfnkpk2ah0sfXphEciTaB2Fj9EARsLZqpgF6VRSIKg/exec",
+      "https://script.google.com/macros/s/AKfycbwbnGmEj_3VDBdPt6PdA1cSPOsip055NmQxZ6sAEfwWPHQXjHvA0CJXOPuQiieD9YfR/exec",
     PDF_SCANNER_URL:
       window.VCA_PDF_SCANNER_URL ||
       "https://vca-pdf-proxy.eushanemckenzie17.workers.dev/scan-pdf",
