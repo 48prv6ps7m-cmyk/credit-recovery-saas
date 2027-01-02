@@ -373,7 +373,7 @@
     };
   }
 
-  function pickDiscrepancyAmount(item, opts = {}) {
+    function pickDiscrepancyAmount(item, opts = {}) {
     const candidates = [
       item?.estimated_overcharge,
       item?.discrepancy_amount,
@@ -385,9 +385,38 @@
       const n = Number(c);
       if (Number.isFinite(n) && n > 0) return n;
     }
+
+    const preview = String(item?.preview || "");
+    if (!preview) return 0;
+
+    // 1) Line-item math error: e.g., "3 x $40.00 = $150.00 (actual product is $120.00)"
+    const lineMath = preview.match(
+      /(\d+(?:\.\d+)?)\s*[x×*]\s*\$?([\d,]+(?:\.\d{2})?)\s*=\s*\$?([\d,]+(?:\.\d{2})?)[^()\n]*\(\s*actual[^)]*?\$?([\d,]+(?:\.\d{2})?)\s*\)/i
+    );
+    if (lineMath) {
+      const printedLine = Number(lineMath[3].replace(/,/g, ""));
+      const actualLine = Number(lineMath[4].replace(/,/g, ""));
+      if (Number.isFinite(printedLine) && Number.isFinite(actualLine)) {
+        const diff = Math.abs(printedLine - actualLine);
+        if (diff > 0) return Number(diff.toFixed(2));
+      }
+    }
+
+    // 2) Subtotal mismatch fallback: "Listed subtotal is $1,375.00 ... displayed line totals is $1,475.00"
+    const subMatch = preview.match(
+      /subtotal[^$\n]*\$?([\d,]+(?:\.\d{2})?)[\s\S]{0,120}?line totals is\s*\$?([\d,]+(?:\.\d{2})?)/i
+    );
+    if (subMatch) {
+      const listed = Number(subMatch[1].replace(/,/g, ""));
+      const displayed = Number(subMatch[2].replace(/,/g, ""));
+      if (Number.isFinite(listed) && Number.isFinite(displayed)) {
+        const diff = Math.abs(displayed - listed);
+        if (diff > 0) return Number(diff.toFixed(2));
+      }
+    }
+
     return 0;
   }
-
   async function handleScanPdfs() {
     const input = byId("pdfInput");
     const files = input?.files ? Array.from(input.files) : [];
